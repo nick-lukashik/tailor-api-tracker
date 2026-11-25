@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { AccessModule } from './access/access.module.js'
+import { AgendaModule } from './agenda/agenda.module.js'
 import { DatabaseModule } from './common/database/database.module.js'
 import { HealthModule } from './common/health/health.module.js'
 import { createLoggerModule } from './common/logging/logger.module.js'
@@ -79,6 +80,7 @@ type App = ConfigType<typeof appConfig>
         }),
         AccessModule,
         PoolModule,
+        AgendaModule,
     ],
 })
 export class AppModule {}

@@ -50,7 +50,17 @@ describe('health, OpenAPI, metrics', () => {
             '/api/v1/applications/applied-before',
             '/api/v1/applications/imports/queue',
             '/api/v1/applications/{id}',
+            '/api/v1/applications/{id}/follow-up',
+            '/api/v1/applications/{id}/interviews',
+            '/api/v1/funnel',
+            '/api/v1/imports/sheets',
+            '/api/v1/interviews',
+            '/api/v1/interviews/{id}',
             '/api/v1/me',
+            '/api/v1/settings',
+            '/api/v1/tasks',
+            '/api/v1/tasks/{id}',
+            '/api/v1/today',
         ])
         const { schemas } = res.body.components
         expect(schemas.Application.required).toEqual(

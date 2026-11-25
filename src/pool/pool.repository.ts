@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import { DB } from '../common/database/database.js'
 import { uuidv7 } from '../common/ids.js'
-import { applicationEvents, applications, vacancySnapshots } from '../db/schema.js'
+import { applicationEvents, applications, interviews, tasks, vacancySnapshots } from '../db/schema.js'
 import type {
     ApplicationEventRow,
     ApplicationRow,
@@ -30,6 +30,7 @@ export type NewEvent = {
     from?: string | null
     to?: string | null
     by?: string | null
+    cause?: string | null
 }
 
 @Injectable()
@@ -146,6 +147,32 @@ export class PoolRepository {
             .from(applicationEvents)
             .where(eq(applicationEvents.applicationId, applicationId))
             .orderBy(asc(applicationEvents.seq))
+    }
+
+    /** Something happened on it: the "no answer?" clock starts again. Not a change of the application itself. */
+    async touch(tx: Tx, id: string) {
+        await tx
+            .update(applications)
+            .set({
+                activityAt: sql`now()`,
+            })
+            .where(eq(applications.id, id))
+    }
+
+    async interviewsOf(applicationId: string) {
+        return this.db
+            .select()
+            .from(interviews)
+            .where(eq(interviews.applicationId, applicationId))
+            .orderBy(asc(interviews.day), sql`${interviews.startsAt} asc nulls last`, asc(interviews.id))
+    }
+
+    async tasksOf(applicationId: string) {
+        return this.db
+            .select()
+            .from(tasks)
+            .where(eq(tasks.applicationId, applicationId))
+            .orderBy(sql`${tasks.receivedOn} asc nulls last`, asc(tasks.id))
     }
 
     async sameAsOf(userId: string, id: string): Promise<ApplicationWithVacancy[]> {

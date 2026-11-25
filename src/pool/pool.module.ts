@@ -16,5 +16,9 @@ import { PoolService } from './pool.service.js'
         PoolConsumers,
         CatalogClient,
     ],
+    exports: [
+        PoolRepository,
+        PoolService,
+    ],
 })
 export class PoolModule {}

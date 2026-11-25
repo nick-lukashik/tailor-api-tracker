@@ -60,3 +60,27 @@ export const queueStatuses: Record<string, Status> = {
     тишина: 'ghosted',
     пропущено: 'skipped',
 }
+
+/** The live part of the funnel, in order; the other statuses end an application. */
+const funnelOrder: readonly Status[] = [
+    'new',
+    'to_apply',
+    'applied',
+    'hr',
+    'tech',
+    'final',
+    'offer',
+]
+const ends: readonly Status[] = [
+    'rejected',
+    'ghosted',
+]
+
+/** Whether an interview may move an application from `from` to `to`: forward, or from a live status to an end. */
+export function movesOn(from: Status, to: Status): boolean {
+    const at = funnelOrder.indexOf(from)
+    if (at === -1) return false
+    if (ends.includes(to)) return true
+    const next = funnelOrder.indexOf(to)
+    return next > at
+}

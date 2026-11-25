@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { interviewSchema, taskSchema } from '../agenda/records.schemas.js'
 import { fits, groups, statuses } from './statuses.js'
 
 /** Which CV to send: the base CV with its AI-only parts or without them (D-137). */
@@ -103,6 +104,8 @@ export const applicationSchema = z
         createdAt: z.iso.datetime(),
         updatedAt: z.iso.datetime(),
         statusChangedAt: z.iso.datetime(),
+        /** When something last happened on it (a status, an interview, a task, a follow-up). */
+        activityAt: z.iso.datetime(),
     })
     .meta({
         id: 'Application',
@@ -112,10 +115,13 @@ export type Application = z.output<typeof applicationSchema>
 export const applicationEventSchema = z
     .object({
         id: z.uuid(),
+        /** `created`, `status`, `group`, `priority`, `notes`, `cv`, `linked`, `same_as`, `imported`, `match`, `follow_up` (`to`: what was sent). */
         kind: z.string(),
         from: z.string().nullable(),
         to: z.string().nullable(),
         by: z.uuid().nullable(),
+        /** Why a status changed when the person did not set it directly: `interview`. */
+        cause: z.string().nullable(),
         at: z.iso.datetime(),
     })
     .meta({
@@ -131,6 +137,10 @@ export const applicationDetailSchema = z
         appliedBefore: z.array(applicationSchema),
         /** Other applications that are the same as this one (imported twice). */
         sameAs: z.array(applicationSchema),
+        /** Its interviews, by day. */
+        interviews: z.array(interviewSchema),
+        /** What its employer asked for by mail, the oldest first. */
+        tasks: z.array(taskSchema),
     })
     .meta({
         id: 'ApplicationDetail',

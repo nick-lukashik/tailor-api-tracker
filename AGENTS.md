@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`tailor-api-tracker`: the service of Tailor that keeps a person's pool: applications to vacancies of the base, their status with history, notes, group and priority, copies of the vacancies they point at, the latest match of each, "applied to this company before", and the import of the owner's queue sheet. It publishes `tracker.application.created.v1` and `tracker.application.status-changed.v1`. The base of vacancies, parsing and matching belong to other services. The human-facing description is `README.md`.
+`tailor-api-tracker`: the service of Tailor that keeps a person's pool: applications to vacancies of the base, their status with history, notes, group and priority, copies of the vacancies they point at, the latest match of each, "applied to this company before", the import of the owner's queue sheet, and the agenda: interviews, tasks from mail, "no answer?", the weekly funnel, the day's list, settings and the import of the other sheets. It publishes `tracker.application.created.v1` and `tracker.application.status-changed.v1`. The base of vacancies, parsing and matching belong to other services. The human-facing description is `README.md`.
 
 ## Commands
 
@@ -21,6 +21,7 @@
 - `src/request-budget.ts`, `src/access/`: copied from `tailor-api-profile`.
 - `src/db/`: Drizzle schema, types, `migrate.ts`; `drizzle/`: SQL migrations and `meta/` (generated).
 - `src/pool/`: `statuses.ts` (statuses, groups, fits, the sheet's statuses), `company-key.ts`, `pool.events.ts` (consumed and published events), `pool.schemas.ts`, `pool.repository.ts`, `pool.service.ts` (the rules, the import), `pool.controller.ts`, `pool.consumers.ts`.
+- `src/agenda/`: `kinds.ts` (stages, results, task kinds, the sheets' words), `zoned.ts` (days and times in a zone, Intl only), `sheets.ts` (rows of the sheets: periods, companies, times), `funnel.ts` and `today.ts` (pure rules), `records.schemas.ts` (interviews and tasks, also in an application's detail), `agenda.schemas.ts`, `agenda.repository.ts`, `agenda.service.ts`, `agenda.controller.ts`. A status an interview moves goes through `PoolService.advance` (history `cause: interview`, the status event).
 - `src/catalog-client/`: the catalog's internal card route.
 - `test/`: integration tests; `catalog-stand-in.ts`, `fixtures/vacancy.ts`, `bus.ts`.
 
@@ -34,7 +35,8 @@
 - Degradation: readiness requires Postgres only; RabbitMQ is degradable (the outbox keeps events while it is down).
 - One application per person and vacancy; a person sees and changes only their own. Every change of an application is a row of `application_events`, in the same transaction.
 - Vacancies are the catalog's: this service keeps a copy from its events and never edits it. A match is the generator's: only its summary is kept.
-- An import never overwrites what the person changed: status, group, priority and notes are set on the first import only.
+- An import never overwrites what the person changed: status, group, priority and notes are set on the first import only; an imported interview or task found again is kept.
+- "No answer?" is a list, never a status Tailor sets. Days and weeks are the person's zone (`settings.time_zone`), weeks start on Monday.
 - Migrations: compatible with the code that is running (add → switch → remove, over separate releases), forward only, no long-locking DDL mixed into a feature migration, backfills as batched jobs ("Migrations" in `README.md`).
 - A new environment variable: `src/config/env.ts` → a group in `src/config/config.ts` → `.env.example`. Secrets have no `.default()`.
 - Logs: pino JSON, only `Logger` from `@nestjs/common`; the object first, a constant message. Secrets, tokens and personal data are never logged.

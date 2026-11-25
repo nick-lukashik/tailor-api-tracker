@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { z } from 'zod'
+import { toInterview, toTask } from '../agenda/records.schemas.js'
 import { CatalogClient } from '../catalog-client/catalog.client.js'
 import { DB } from '../common/database/database.js'
 import { AppError, notFound } from '../common/http/app-error.js'
@@ -36,7 +37,7 @@ import type {
     QueueRow,
     UpdateApplication,
 } from './pool.schemas.js'
-import { appliedStatuses, type Group, groups, queueStatuses, type Status } from './statuses.js'
+import { appliedStatuses, type Group, groups, movesOn, queueStatuses, type Status } from './statuses.js'
 
 type Payload<
     E extends {
@@ -108,6 +109,7 @@ export const toApplication = (row: ApplicationRow, vacancy: SnapshotRow | null):
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     statusChangedAt: row.statusChangedAt.toISOString(),
+    activityAt: (row.activityAt ?? row.statusChangedAt).toISOString(),
 })
 
 const toEvent = (row: ApplicationEventRow) => ({
@@ -116,6 +118,7 @@ const toEvent = (row: ApplicationEventRow) => ({
     from: row.from,
     to: row.to,
     by: row.by,
+    cause: row.cause,
     at: row.at.toISOString(),
 })
 
@@ -205,16 +208,20 @@ export class PoolService {
         const found = await this.repository.get(userId, id)
         if (!found) throw notFound('Application')
         const key = found.vacancy?.companyKey
-        const [history, before, same] = await Promise.all([
+        const [history, before, same, interviews, tasks] = await Promise.all([
             this.repository.history(id),
             key ? this.repository.atCompany(userId, key, appliedStatuses, id) : [],
             this.repository.sameAsOf(userId, id),
+            this.repository.interviewsOf(id),
+            this.repository.tasksOf(id),
         ])
         return {
             application: toApplication(found.application, found.vacancy),
             history: history.map(toEvent),
             appliedBefore: before.map(row => toApplication(row.application, row.vacancy)),
             sameAs: same.map(row => toApplication(row.application, row.vacancy)),
+            interviews: interviews.map(toInterview),
+            tasks: tasks.map(toTask),
         }
     }
 
@@ -303,7 +310,10 @@ export class PoolService {
             change('notes', 'notes', () => null)
             change('cvVariant', 'cv')
             if (events.length === 0) return current
-            if (values.status) values.statusChangedAt = new Date()
+            if (values.status) {
+                values.statusChangedAt = new Date()
+                values.activityAt = values.statusChangedAt
+            }
             const updated = await this.repository.update(tx, id, values)
             await this.repository.addEvents(tx, events)
             if (values.status)
@@ -326,6 +336,67 @@ export class PoolService {
         this.relay.kick()
         const found = await this.repository.get(userId, row.id)
         return toApplication(row, found?.vacancy ?? null)
+    }
+
+    /**
+     * Moves the application to `to` in the transaction of what caused it (an
+     * interview's stage or result), recorded and announced as any status
+     * change. Only forward in the funnel, or to an end from a live status.
+     */
+    async advance(tx: Tx, application: ApplicationRow, to: Status, userId: string, cause: 'interview') {
+        const from = application.status as Status
+        if (!movesOn(from, to)) return application
+        const at = new Date()
+        const updated = await this.repository.update(tx, application.id, {
+            status: to,
+            statusChangedAt: at,
+            activityAt: at,
+        })
+        await this.repository.addEvents(tx, [
+            {
+                applicationId: application.id,
+                kind: 'status',
+                from,
+                to,
+                by: userId,
+                cause,
+            },
+        ])
+        await enqueueEvent(
+            tx,
+            applicationStatusChangedV1.create({
+                aggregateId: application.id,
+                payload: {
+                    applicationId: application.id,
+                    userId,
+                    vacancyId: updated.vacancyId,
+                    from,
+                    to,
+                    at: at.toISOString(),
+                },
+            }),
+        )
+        return updated
+    }
+
+    /** The person followed up (wrote to the recruiter): the "no answer?" clock starts again. */
+    async followUp(userId: string, id: string, note: string | undefined): Promise<Application> {
+        await this.db.transaction(async tx => {
+            const current = await this.repository.lock(tx, userId, id)
+            if (!current) throw notFound('Application')
+            await this.repository.addEvents(tx, [
+                {
+                    applicationId: id,
+                    kind: 'follow_up',
+                    to: note?.trim() || null,
+                    by: userId,
+                },
+            ])
+            await this.repository.touch(tx, id)
+        })
+        const found = await this.repository.get(userId, id)
+        if (!found) throw notFound('Application')
+        return toApplication(found.application, found.vacancy)
     }
 
     /**
