@@ -116,6 +116,12 @@ const add = (a: MaybeFigures, b: MaybeFigures): MaybeFigures => {
     return out
 }
 
+const figuresOf = (record: MaybeFigures): MaybeFigures => {
+    const out = {} as MaybeFigures
+    for (const metric of metrics) out[metric] = record[metric]
+    return out
+}
+
 const merge = (recorded: MaybeFigures | null, counted: Figures): Figures => {
     const out = zero()
     for (const metric of metrics) out[metric] = recorded?.[metric] ?? counted[metric]
@@ -170,7 +176,7 @@ export function funnel(input: FunnelInput) {
                 ...(known?.labels ?? []),
                 record.label,
             ],
-            figures: known ? add(known.figures, record) : record,
+            figures: known ? add(known.figures, record) : figuresOf(record),
         })
     }
     const starts = [

@@ -123,6 +123,10 @@ describe('the funnel', () => {
             records: [
                 {
                     ...none,
+                    // A database row carries more than the figures: only they are recorded.
+                    ...({
+                        id: 'not a figure',
+                    } as object),
                     label: '12–15.11',
                     fromDay: '2026-11-12',
                     toDay: '2026-11-15',
@@ -147,6 +151,10 @@ describe('the funnel', () => {
             '2026-11-16',
             '2026-11-23',
         ])
+        expect(result.weeks[0]?.recorded).toEqual({
+            ...none,
+            applied: 10,
+        })
         expect(result.weeks[0]).toMatchObject({
             recordLabels: [
                 '12–15.11',
