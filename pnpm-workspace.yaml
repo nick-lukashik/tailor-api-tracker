@@ -7,8 +7,6 @@ allowBuilds:
     protobufjs: false
     ssh2: false
 # Dev tools only: patched versions of what Dependabot flags (esbuild through drizzle-kit, minimatch through glob).
-minimumReleaseAgeExclude:
-  - "@nick-lukashik/auth@0.2.0"
 overrides:
     "@esbuild-kit/core-utils>esbuild": 0.25.12
     "glob@10>minimatch": 11.0.3

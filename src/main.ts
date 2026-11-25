@@ -9,7 +9,7 @@ import { appConfig } from './config/config.js'
 
 /**
  * Hard stop: Kubernetes kills the pod 30 s after SIGTERM, so the graceful path
- * (delay, consumer drain, pg-boss stop, pools) must finish within 25 s.
+ * (delay, consumer drain, pools) must finish within 25 s.
  * If something hangs, exit with an error instead of being killed silently.
  */
 const SHUTDOWN_DEADLINE_MS = 25_000
