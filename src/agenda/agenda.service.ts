@@ -21,7 +21,7 @@ import type {
     UpdateSettings,
     UpdateTask,
 } from './agenda.schemas.js'
-import { type FunnelRecord, funnel, type Goals } from './funnel.js'
+import { type FunnelRecord, firstDays, funnel, type Goals } from './funnel.js'
 import { type InterviewResult, type InterviewStage, statusOfStage } from './kinds.js'
 import { toInterview, toTask } from './records.schemas.js'
 import {
@@ -36,7 +36,7 @@ import {
     taskStatusOf,
 } from './sheets.js'
 import { applyToday } from './today.js'
-import { addDays, dayOf, isWeekend, startOfDay, timeOf } from './zoned.js'
+import { addDays, dayOf, isWeekend, timeOf } from './zoned.js'
 
 const DAY_MS = 86_400_000
 
@@ -343,9 +343,9 @@ export class AgendaService {
         const zone = settings.timeZone
         const today = query.day ?? dayOf(now, zone)
         const tomorrow = addDays(today, 1)
-        const [candidates, applied, silent, interviews, tasks] = await Promise.all([
+        const [candidates, events, silent, interviews, tasks] = await Promise.all([
             this.repository.candidates(userId),
-            this.repository.appliedBetween(userId, startOfDay(today, zone), startOfDay(tomorrow, zone)),
+            this.repository.funnelEvents(userId),
             this.repository.silent(userId, new Date(now.getTime() - settings.followUpDays * DAY_MS), dayOf(now, zone)),
             this.repository.interviews(userId, {
                 fromDay: today,
@@ -365,8 +365,19 @@ export class AgendaService {
                 0,
             ]),
         ) as Record<Group, number>
-        for (const item of applied) {
-            const group = (item.group ?? item.matchGroup) as Group | null
+        // Applied today as the funnel counts it: a mark undone the same day is not an application.
+        const days = firstDays(events, [], zone)
+        const groupOfEvent = new Map(
+            events.map(event => [
+                event.applicationId,
+                (event.group ?? event.matchGroup) as Group | null,
+            ]),
+        )
+        const applied = [
+            ...days,
+        ].filter(([, marks]) => marks.applied === today)
+        for (const [applicationId] of applied) {
+            const group = groupOfEvent.get(applicationId)
             if (group && group in appliedToday) appliedToday[group] += 1
         }
         const byId = new Map<

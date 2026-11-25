@@ -6,6 +6,20 @@ import { interviewResults, interviewStages, taskKinds, taskStatuses } from './ki
 import { interviewSchema, taskSchema } from './records.schemas.js'
 import { isTimeZone } from './zoned.js'
 
+/**
+ * An object with exactly these keys, each of `value`: OpenAPI then lists them
+ * as `properties` (a `z.record` over an enum would be an open map to a client).
+ */
+const keyed = <K extends string, V extends z.ZodType>(keys: readonly K[], value: V) =>
+    z.strictObject(
+        Object.fromEntries(
+            keys.map(key => [
+                key,
+                value,
+            ]),
+        ) as Record<K, V>,
+    )
+
 const timeZone = z.string().max(64).refine(isTimeZone, {
     error: 'an IANA time zone, such as Europe/Berlin',
 })
@@ -189,14 +203,15 @@ export const followUpSchema = z
     })
 export type FollowUp = z.output<typeof followUpSchema>
 
-const limits = z.partialRecord(z.enum(groups), z.int().min(0).max(100))
+const limit = z.int().min(0).max(100)
+const limits = keyed(groups, limit.optional())
 
 export const settingsSchema = z
     .object({
         timeZone: z.string(),
         /** An application with no news for this many days is "no answer?". */
         followUpDays: z.int(),
-        goals: z.record(z.enum(conversionNames), z.number()),
+        goals: keyed(conversionNames, z.number()),
         /** At most this many applications a day per group; a group not named has no limit. */
         dailyLimits: limits,
         /** At most this many applications on a weekday, on Saturday or Sunday; null: no limit. */
@@ -231,9 +246,9 @@ export const updateSettingsSchema = z
     })
 export type UpdateSettings = z.output<typeof updateSettingsSchema>
 
-const figures = z.record(z.enum(metrics), z.int())
-const maybeFigures = z.record(z.enum(metrics), z.int().nullable())
-const conversions = z.record(z.enum(conversionNames), z.number().nullable())
+const figures = keyed(metrics, z.int())
+const maybeFigures = keyed(metrics, z.int().nullable())
+const conversions = keyed(conversionNames, z.number().nullable())
 
 export const funnelQuerySchema = z
     .object({
@@ -263,7 +278,7 @@ export type FunnelQuery = z.output<typeof funnelQuerySchema>
 export const funnelSchema = z
     .object({
         timeZone: z.string(),
-        goals: z.record(z.enum(conversionNames), z.number()),
+        goals: keyed(conversionNames, z.number()),
         weeks: z.array(
             z.object({
                 /** Monday and Sunday. */
@@ -332,11 +347,11 @@ export const todaySchema = z
             /** In the owner's triage order: group A first, then priority, then fit. */
             items: z.array(applicationSchema),
             /** Moved to `applied` today, per group (the group of the application, else of its match). */
-            appliedToday: z.record(z.enum(groups), z.int()),
+            appliedToday: keyed(groups, z.int()),
             /** Moved to `applied` today in all, those of no group (not triaged, not matched) too. */
             appliedTodayTotal: z.int(),
             /** What each group's limit leaves today; null: no limit. */
-            left: z.record(z.enum(groups), z.int().nullable()),
+            left: keyed(groups, z.int().nullable()),
             /** What the day's total leaves; null: no total. */
             dayLeft: z.int().nullable(),
             /** Candidates over a limit, not in the list. */
@@ -460,9 +475,9 @@ export const sheetOutcomes = [
 
 export const sheetsImportResultSchema = z
     .object({
-        funnel: z.record(z.enum(sheetOutcomes), z.int()),
-        interviews: z.record(z.enum(sheetOutcomes), z.int()),
-        tasks: z.record(z.enum(sheetOutcomes), z.int()),
+        funnel: keyed(sheetOutcomes, z.int()),
+        interviews: keyed(sheetOutcomes, z.int()),
+        tasks: keyed(sheetOutcomes, z.int()),
         /** Interviews of a company the pool has no applied application at: a new application with no vacancy. */
         applicationsCreated: z.int(),
         /** Tasks linked to an application (else of no application, with the company). */

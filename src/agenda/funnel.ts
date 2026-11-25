@@ -79,30 +79,58 @@ const below = (c: Conversions, goals: Goals): ConversionName[] =>
         return value !== null && value < goals[name]
     })
 
+/** Statuses before the funnel: going back to one withdraws even "applied". */
+const beforeFunnel: readonly string[] = [
+    'new',
+    'to_apply',
+]
+
 /**
- * The first day each application reached each figure. A status change the
- * person made counts every figure up to its status, from the day it was
- * made; "applied" counts only so. An interview counts from its own day every
- * figure from HR up to its stage (a passed skills stage is "tech passed").
+ * The first day each application reached each figure.
+ *
+ * Status changes the person made are replayed in their order (`events`, by
+ * application and sequence). A change to a status of the funnel counts every
+ * figure up to it, from its day; "applied" counts only so. A change back to an
+ * earlier live status (`applied` → `new`, `tech` → `hr`) is a correction: the
+ * figures above it that status changes gave are withdrawn, so marking and
+ * undoing counts nothing, and marking again counts from the new day. An end
+ * (`rejected`, `ghosted`, `skipped`) keeps what was reached.
+ *
+ * An interview counts from its own day every figure from HR up to its stage (a
+ * passed skills stage is "tech passed"); a status correction never withdraws it.
  */
 export function firstDays(events: FunnelEvent[], interviews: FunnelInterview[], zone: string) {
+    const byStatus = new Map<string, Partial<Record<Metric, string>>>()
+    for (const event of events) {
+        const marks = byStatus.get(event.applicationId) ?? {}
+        const rank = beforeFunnel.includes(event.to ?? '') ? -1 : statusRank[event.to as Status]
+        if (rank === undefined) continue
+        for (let index = rank + 1; index < metrics.length; index += 1) {
+            const metric = metrics[index]
+            if (metric) delete marks[metric]
+        }
+        const on = dayOf(event.at, zone)
+        for (let index = 0; index <= rank; index += 1) {
+            const metric = metrics[index]
+            if (metric && !marks[metric]) marks[metric] = on
+        }
+        byStatus.set(event.applicationId, marks)
+    }
     const first = new Map<string, Partial<Record<Metric, string>>>()
-    const reach = (applicationId: string, rank: number, on: string, from = 0) => {
-        const seen = first.get(applicationId) ?? {}
-        for (let index = from; index <= rank; index += 1) {
+    for (const [applicationId, marks] of byStatus)
+        first.set(applicationId, {
+            ...marks,
+        })
+    for (const interview of interviews) {
+        const seen = first.get(interview.applicationId) ?? {}
+        for (let index = 1; index <= interviewRank(interview.stage, interview.result); index += 1) {
             const metric = metrics[index]
             if (!metric) continue
             const known = seen[metric]
-            if (!known || on < known) seen[metric] = on
+            if (!known || interview.day < known) seen[metric] = interview.day
         }
-        first.set(applicationId, seen)
+        first.set(interview.applicationId, seen)
     }
-    for (const event of events) {
-        const rank = statusRank[event.to as Status]
-        if (rank !== undefined) reach(event.applicationId, rank, dayOf(event.at, zone))
-    }
-    for (const interview of interviews)
-        reach(interview.applicationId, interviewRank(interview.stage, interview.result), interview.day, 1)
     return first
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { funnel } from './funnel.js'
+import { firstDays, funnel } from './funnel.js'
 
 const goals = {
     appliedToHr: 0.08,
@@ -41,7 +41,7 @@ describe('the funnel', () => {
                 },
                 {
                     applicationId: 'a',
-                    to: 'applied',
+                    to: 'tech',
                     at: new Date('2026-11-25T08:00:00Z'),
                 },
                 {
@@ -70,6 +70,56 @@ describe('the funnel', () => {
             belowGoal: [
                 'techPassed',
             ],
+        })
+    })
+
+    it('withdraws what a corrected status gave, and counts a mark made again from its own day', () => {
+        const at = (iso: string) => new Date(iso)
+        const event = (applicationId: string, to: string, iso: string) => ({
+            applicationId,
+            to,
+            at: at(iso),
+        })
+        const days = firstDays(
+            [
+                // Marked and undone: nothing.
+                event('undone', 'new', '2026-11-23T08:00:00Z'),
+                event('undone', 'applied', '2026-11-25T08:00:00Z'),
+                event('undone', 'new', '2026-11-25T08:05:00Z'),
+                // Marked, undone, marked again the next day: applied on that day.
+                event('again', 'applied', '2026-11-25T08:00:00Z'),
+                event('again', 'to_apply', '2026-11-25T08:05:00Z'),
+                event('again', 'applied', '2026-11-26T09:00:00Z'),
+                // Tech by mistake, back to HR: HR stays, tech goes.
+                event('fixed', 'applied', '2026-11-20T08:00:00Z'),
+                event('fixed', 'tech', '2026-11-24T08:00:00Z'),
+                event('fixed', 'hr', '2026-11-24T08:10:00Z'),
+                // A rejection keeps what was reached.
+                event('ended', 'hr', '2026-11-21T08:00:00Z'),
+                event('ended', 'rejected', '2026-11-26T08:00:00Z'),
+            ],
+            [
+                {
+                    applicationId: 'fixed',
+                    day: '2026-11-27',
+                    stage: 'tech',
+                    result: null,
+                },
+            ],
+            'UTC',
+        )
+        expect(days.get('undone')).toEqual({})
+        expect(days.get('again')).toEqual({
+            applied: '2026-11-26',
+        })
+        expect(days.get('fixed')).toEqual({
+            applied: '2026-11-20',
+            hr: '2026-11-24',
+            tech: '2026-11-27',
+        })
+        expect(days.get('ended')).toEqual({
+            applied: '2026-11-21',
+            hr: '2026-11-21',
         })
     })
 

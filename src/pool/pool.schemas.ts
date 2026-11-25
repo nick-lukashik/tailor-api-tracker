@@ -307,7 +307,14 @@ export const queueImportResultSchema = z
     .object({
         created: z.int(),
         updated: z.int(),
-        outcomes: z.record(z.enum(importOutcomes), z.int()),
+        outcomes: z.strictObject(
+            Object.fromEntries(
+                importOutcomes.map(outcome => [
+                    outcome,
+                    z.int(),
+                ]),
+            ) as Record<(typeof importOutcomes)[number], z.ZodInt>,
+        ),
         items: z.array(
             z.object({
                 ref: z.string(),

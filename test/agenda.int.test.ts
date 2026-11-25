@@ -422,6 +422,55 @@ describe('the agenda', () => {
         expect((await person.get('/api/v1/funnel?from=2026-11-30&to=2026-11-01')).status).toBe(400)
     })
 
+    it('counts nothing for a mark undone, and a mark made again once', async () => {
+        const application = await add(
+            {},
+            {
+                group: 'A',
+            },
+        )
+        const person = await as()
+        const counts = async () => {
+            const [funnel, day] = await Promise.all([
+                person.get('/api/v1/funnel'),
+                person.get('/api/v1/today'),
+            ])
+            return {
+                week: funnel.body.weeks.at(-1).counted.applied,
+                today: day.body.apply.appliedTodayTotal,
+                todayA: day.body.apply.appliedToday.A,
+            }
+        }
+        const marked = await person.patch(`/api/v1/applications/${application.id}`).send({
+            baseRevision: application.revision,
+            status: 'applied',
+        })
+        expect(await counts()).toEqual({
+            week: 1,
+            today: 1,
+            todayA: 1,
+        })
+        const undone = await person.patch(`/api/v1/applications/${application.id}`).send({
+            baseRevision: marked.body.revision,
+            status: 'new',
+        })
+        expect(undone.status).toBe(200)
+        expect(await counts()).toEqual({
+            week: 0,
+            today: 0,
+            todayA: 0,
+        })
+        await person.patch(`/api/v1/applications/${application.id}`).send({
+            baseRevision: undone.body.revision,
+            status: 'applied',
+        })
+        expect(await counts()).toEqual({
+            week: 1,
+            today: 1,
+            todayA: 1,
+        })
+    })
+
     it('imports the sheets: the funnel, interviews and tasks, once', async () => {
         const known = await add({
             company: 'Bitwise Example',

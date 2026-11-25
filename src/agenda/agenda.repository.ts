@@ -229,13 +229,15 @@ export class AgendaRepository {
             .limit(filter.limit)
     }
 
-    /** Status changes the person made (not an import's, not an interview's), for the funnel. */
+    /** Status changes the person made (not an import's, not an interview's), by application in their order. */
     async funnelEvents(userId: string) {
         return this.db
             .select({
                 applicationId: applicationEvents.applicationId,
                 to: applicationEvents.to,
                 at: applicationEvents.at,
+                group: applications.group,
+                matchGroup: sql<string | null>`${applications.match}->>'group'`,
             })
             .from(applicationEvents)
             .innerJoin(applications, eq(applications.id, applicationEvents.applicationId))
@@ -249,6 +251,7 @@ export class AgendaRepository {
                     isNull(applicationEvents.cause),
                 ),
             )
+            .orderBy(asc(applicationEvents.applicationId), asc(applicationEvents.seq))
     }
 
     async funnelInterviews(userId: string) {
@@ -323,31 +326,6 @@ export class AgendaRepository {
                     ]),
                     isNull(applications.sameAs),
                     ne(vacancySnapshots.state, 'closed'),
-                ),
-            )
-    }
-
-    /** Applications the person moved to `applied` in [from, to), with their groups. */
-    async appliedBetween(userId: string, from: Date, to: Date) {
-        return this.db
-            .selectDistinct({
-                applicationId: applications.id,
-                group: applications.group,
-                matchGroup: sql<string | null>`${applications.match}->>'group'`,
-            })
-            .from(applicationEvents)
-            .innerJoin(applications, eq(applications.id, applicationEvents.applicationId))
-            .where(
-                and(
-                    eq(applications.userId, userId),
-                    inArray(applicationEvents.kind, [
-                        'created',
-                        'status',
-                    ]),
-                    eq(applicationEvents.to, 'applied'),
-                    isNull(applicationEvents.cause),
-                    gte(applicationEvents.at, from),
-                    lt(applicationEvents.at, to),
                 ),
             )
     }
