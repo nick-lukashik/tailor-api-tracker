@@ -1,8 +1,8 @@
 {
-    "name": "nest-starter",
+    "name": "tailor-api-tracker",
     "version": "0.1.0",
     "private": true,
-    "description": "NestJS service starter: HTTP, config, logs, health, metrics, Postgres + Drizzle",
+    "description": "Tailor: the person's pool of vacancies, applications, statuses and their history",
     "type": "module",
     "packageManager": "pnpm@12.23.0",
     "engines": {
