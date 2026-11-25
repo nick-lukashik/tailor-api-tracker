@@ -21,9 +21,9 @@ jobs:
             packages: write
         with:
             kind: api
-            # Only what the service uses, exported as TEST_DATABASE_URL (and
-            # TEST_REDIS_URL, TEST_RABBITMQ_URL once added): test/global-setup.ts.
-            services: postgres
+            # Only what the service uses, exported as TEST_DATABASE_URL and
+            # TEST_RABBITMQ_URL: test/global-setup.ts.
+            services: postgres,rabbitmq
             # @nick-lukashik/auth from GitHub Packages.
             github-packages: true
             publish: ${{ !github.event.repository.is_template }}
