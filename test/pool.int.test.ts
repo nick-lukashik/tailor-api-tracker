@@ -106,12 +106,12 @@ describe('the pool', () => {
         const applied = await person.patch(`/api/v1/applications/${application.id}`).send({
             baseRevision: 1,
             status: 'applied',
-            notes: 'Sent the CV with Toggle.',
+            notes: 'Sent the CV with its AI part.',
         })
         expect(applied.status).toBe(200)
         expect(applied.body).toMatchObject({
             status: 'applied',
-            notes: 'Sent the CV with Toggle.',
+            notes: 'Sent the CV with its AI part.',
             revision: 2,
         })
         expect(await published('tracker.application.status-changed.v1', application.id)).toMatchObject({
@@ -182,7 +182,7 @@ describe('the pool', () => {
                 priority: 1,
                 vacancy: 'Acme — Senior Backend, Node.js',
                 url: 'https://jobs.example.com/acme/1',
-                cv: 'С Toggle',
+                cv: 'С AI-частью',
                 notes: 'The stack matches.',
                 check: 'По тексту',
                 status: 'Отправлено',
@@ -198,7 +198,7 @@ describe('the pool', () => {
                 priority: 3,
                 vacancy: 'Waiting Co — Full-stack',
                 url: 'https://jobs.example.com/waiting/2',
-                cv: 'Без Toggle',
+                cv: 'Без AI-части',
                 notes: '',
                 status: 'Не начато',
                 rawId,

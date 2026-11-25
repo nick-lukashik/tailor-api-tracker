@@ -132,10 +132,11 @@ export function fromQueueRow(row: QueueRow) {
         && priorityNumber <= 100
             ? priorityNumber
             : null
+    // «Резюме» names the CV by its AI-only part: «С …» (with it) or «Без …» (without it).
     const cv = typeof row.cv === 'string' ? row.cv.trim().toLowerCase() : ''
-    const cvVariant: (typeof cvVariants)[number] | null = cv.startsWith('без toggle')
+    const cvVariant: (typeof cvVariants)[number] | null = /^без\s/.test(cv)
         ? 'without_ai_only'
-        : cv.startsWith('с toggle')
+        : /^с\s/.test(cv)
           ? 'with_ai_only'
           : null
     const notes = [

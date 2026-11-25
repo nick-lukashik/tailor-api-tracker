@@ -36,7 +36,7 @@ pnpm verify          # lint + typecheck + build + test (Docker, or TEST_DATABASE
 
 `POST /api/v1/applications/imports/queue` takes the rows of the owner's sheet «Очередь» after the gateway sent their links to `tailor-api-sources` (each row with the `rawId` its link became). One application per row number (`externalRef = queue:<№>`):
 
-- group A–D (`?` and others go to the notes), priority, status (`Не начато` → `new`, `Отправлено` → `applied`, `Пропущено` → `skipped`; an unknown one stays in the notes), «Что учесть» as notes, «Резюме» `С Toggle` / `Без Toggle` as the CV variant, and every other column kept as it was (`imported.columns`);
+- group A–D (`?` and others go to the notes), priority, status (`Не начато` → `new`, `Отправлено` → `applied`, `Пропущено` → `skipped`; an unknown one stays in the notes), «Что учесть» as notes, «Резюме» `С …` / `Без …` (with or without the CV's AI-only part) as the CV variant, and every other column kept as it was (`imported.columns`);
 - a row with a raw item waits (`rawId`, no vacancy); `catalog.vacancy.upserted.v1` of that raw item gives it the vacancy and announces `tracker.application.created.v1`;
 - a row whose vacancy the person already has points at that application (`sameAs`) and keeps no vacancy of its own;
 - a second import refreshes the sheet's columns and links what became a vacancy; status, group, priority and notes stay as the person set them.
