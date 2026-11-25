@@ -393,6 +393,7 @@ export class AgendaService {
                 perGroup: settings.dailyLimits,
                 total: isWeekend(today) ? settings.weekendTotal : settings.weekdayTotal,
             },
+            applied.length,
         )
         const shown = plan.items.slice(0, query.limit)
         const left = Object.fromEntries(
@@ -415,6 +416,7 @@ export class AgendaService {
                         : []
                 }),
                 appliedToday,
+                appliedTodayTotal: applied.length,
                 left,
                 dayLeft: plan.dayLeft,
                 overLimit: plan.overLimit,

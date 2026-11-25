@@ -333,6 +333,8 @@ export const todaySchema = z
             items: z.array(applicationSchema),
             /** Moved to `applied` today, per group (the group of the application, else of its match). */
             appliedToday: z.record(z.enum(groups), z.int()),
+            /** Moved to `applied` today in all, those of no group (not triaged, not matched) too. */
+            appliedTodayTotal: z.int(),
             /** What each group's limit leaves today; null: no limit. */
             left: z.record(z.enum(groups), z.int().nullable()),
             /** What the day's total leaves; null: no total. */

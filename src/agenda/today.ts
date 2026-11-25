@@ -33,8 +33,14 @@ export function byTriage(a: Candidate, b: Candidate): number {
  * what its limit leaves after today's applications, the day up to its total.
  * Without a group a candidate waits for triage and is not in the list.
  */
-export function applyToday(candidates: Candidate[], appliedToday: Partial<Record<Group, number>>, limits: Limits) {
-    const done = groups.reduce((sum, group) => sum + (appliedToday[group] ?? 0), 0)
+export function applyToday(
+    candidates: Candidate[],
+    appliedToday: Partial<Record<Group, number>>,
+    limits: Limits,
+    /** Every application sent today, those of no group too; by default the sum of the groups. */
+    appliedTotal?: number,
+) {
+    const done = appliedTotal ?? groups.reduce((sum, group) => sum + (appliedToday[group] ?? 0), 0)
     const left: Partial<Record<Group, number | null>> = {}
     for (const group of groups) {
         const limit = limits.perGroup[group]

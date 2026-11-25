@@ -291,6 +291,7 @@ describe('the agenda', () => {
                 C: 1,
                 D: 0,
             },
+            appliedTodayTotal: 1,
             left: {
                 A: null,
                 B: null,

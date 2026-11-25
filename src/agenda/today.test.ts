@@ -100,4 +100,22 @@ describe('what to apply to today', () => {
         ])
         expect(result.dayLeft).toBe(2)
     })
+
+    it('counts toward the day total what was sent today with no group', () => {
+        const result = applyToday(
+            candidates,
+            {
+                A: 8,
+            },
+            {
+                perGroup: {},
+                total: 10,
+            },
+            9,
+        )
+        expect(result.items.map(item => item.id)).toEqual([
+            '04',
+        ])
+        expect(result.dayLeft).toBe(1)
+    })
 })
