@@ -121,7 +121,6 @@ A dependency that hangs fails the request fast instead of filling the pool (serv
 
 503s from Postgres are logged with the reason only (never the SQL) and counted in `http_server_database_failures_total{reason}`; `db_pool_connections{state=total|idle|waiting}` shows the pool. Postgres also has a 6 s client reply deadline: a connection whose server never replies is closed and removed from the pool.
 
-
 ## Migrations
 
 `node dist/db/migrate.js` runs in the migrate Job before the new pods, while the old pods keep serving. So:
@@ -130,7 +129,6 @@ A dependency that hangs fails the request fast instead of filling the pool (serv
 - **Forward only.** There are no down migrations; a rollback in gitops brings back the old image, which works with the new schema because of the rule above.
 - **Short locks.** A DDL statement waiting for a lock holds up every later query on that table. The migration connection waits at most 1 s, below the app's 2 s, so the app's queries get through; the run (one transaction for every pending migration) is then rolled back and repeated, up to 10 times (`MIGRATION_LOCKS`, each retry logged). Once a statement holds its lock, it holds it until the end: a rewrite of a big table or an index on it is planned on its own, not mixed into a feature migration.
 - **Data in batches.** Backfilling existing rows is a job, in batches, not an `UPDATE` of the whole table in the migration.
-
 
 ## Docker
 
