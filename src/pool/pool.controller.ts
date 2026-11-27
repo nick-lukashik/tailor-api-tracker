@@ -129,7 +129,7 @@ export class PoolController {
 
     @Patch(':id')
     @ApiOperation({
-        summary: 'Changes the status, group, priority, notes or CV variant',
+        summary: 'Changes the status, group, priority or notes',
         description:
             'Every change goes into the history; a new status is announced. 409 when `baseRevision` is not current.',
     })
