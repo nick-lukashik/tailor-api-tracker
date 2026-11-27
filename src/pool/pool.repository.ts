@@ -235,6 +235,7 @@ export class PoolRepository {
             const part = or(...parts)
             if (part) where.push(part)
         }
+        if (query.ids) where.push(inArray(applications.id, query.ids))
         if (query.waiting === true) where.push(isNull(applications.vacancyId), isNotNull(applications.rawId))
         if (query.waiting === false) where.push(isNotNull(applications.vacancyId))
         if (!query.sameAs) where.push(isNull(applications.sameAs))

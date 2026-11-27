@@ -373,6 +373,10 @@ describe('the pool', () => {
             ],
         })
         expect(await list('?fit=none')).toEqual([])
+        expect((await list(`?ids=${application.id},${uuidv7()}`)).map(item => item.id)).toEqual([
+            application.id,
+        ])
+        expect((await (await as()).get('/api/v1/applications?ids=not-an-id')).status).toBe(400)
         expect(await list('?group=none&status=new')).toHaveLength(1)
         expect(await list('?group=A')).toEqual([])
 
