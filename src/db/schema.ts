@@ -280,9 +280,8 @@ export const settings = pgTable('settings', {
     goalAppliedToHr: real('goal_applied_to_hr').notNull(),
     goalHrToTech: real('goal_hr_to_tech').notNull(),
     goalTechPassed: real('goal_tech_passed').notNull(),
-    /** At most this many applications a day per group; a missing group has no limit. */
-    dailyLimits: jsonb('daily_limits').$type<Partial<Record<'A' | 'B' | 'C' | 'D', number>>>().notNull(),
-    /** At most this many applications on a weekday and on Saturday or Sunday; null: no limit. */
+    /** Unused since there are no daily limits (D-158); to be dropped by a later migration with the two below. */
+    dailyLimits: jsonb('daily_limits').$type<Partial<Record<'A' | 'B' | 'C' | 'D', number>>>().notNull().default({}),
     weekdayTotal: integer('weekday_total'),
     weekendTotal: integer('weekend_total'),
     revision: integer('revision').notNull().default(1),

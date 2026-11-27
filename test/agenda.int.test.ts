@@ -187,12 +187,6 @@ describe('the agenda', () => {
                 hrToTech: 0.5,
                 techPassed: 0.5,
             },
-            dailyLimits: {
-                C: 2,
-                D: 0,
-            },
-            weekdayTotal: null,
-            weekendTotal: 10,
             revision: 0,
         })
         const changed = await person.patch('/api/v1/settings').send({
@@ -200,7 +194,6 @@ describe('the agenda', () => {
             goals: {
                 hrToTech: 0.6,
             },
-            weekdayTotal: 15,
         })
         expect(changed.body).toMatchObject({
             followUpDays: 7,
@@ -208,9 +201,17 @@ describe('the agenda', () => {
                 appliedToHr: 0.08,
                 hrToTech: 0.6,
             },
-            weekdayTotal: 15,
             revision: 1,
         })
+        expect(changed.body).not.toHaveProperty('dailyLimits')
+        // The daily limits are gone (D-158): a patch naming one is refused.
+        expect(
+            (
+                await person.patch('/api/v1/settings').send({
+                    weekendTotal: 10,
+                })
+            ).status,
+        ).toBe(400)
         expect(
             (
                 await person.patch('/api/v1/settings').send({
@@ -220,7 +221,7 @@ describe('the agenda', () => {
         ).toBe(400)
     })
 
-    it('lists what to apply to today in triage order, each group within its limit', async () => {
+    it('lists what to apply to today in triage order, every group, with no daily limit', async () => {
         const a = await add(
             {},
             {
@@ -242,7 +243,7 @@ describe('the agenda', () => {
                 priority: 1,
             },
         )
-        await add(
+        const c2 = await add(
             {},
             {
                 group: 'C',
@@ -256,7 +257,7 @@ describe('the agenda', () => {
                 priority: 3,
             },
         )
-        await add(
+        const d = await add(
             {},
             {
                 group: 'D',
@@ -283,6 +284,8 @@ describe('the agenda', () => {
             a.id,
             b.id,
             c1.id,
+            c2.id,
+            d.id,
         ])
         expect(day.body.apply).toMatchObject({
             appliedToday: {
@@ -292,17 +295,11 @@ describe('the agenda', () => {
                 D: 0,
             },
             appliedTodayTotal: 1,
-            left: {
-                A: null,
-                B: null,
-                C: 1,
-                D: 0,
-            },
-            overLimit: 2,
             untriaged: 1,
             more: 0,
         })
-        expect((await person.get('/api/v1/today?limit=1')).body.apply.more).toBe(2)
+        expect(day.body.apply).not.toHaveProperty('left')
+        expect((await person.get('/api/v1/today?limit=1')).body.apply.more).toBe(4)
     })
 
     it('lists "no answer?" after the silent days and never changes the status', async () => {

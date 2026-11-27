@@ -35,6 +35,7 @@ import type {
     NewTask,
     SettingsRow,
     SnapshotRow,
+    StoredSettings,
     TaskRow,
     Tx,
 } from '../db/types.js'
@@ -57,7 +58,7 @@ export class AgendaRepository {
         return row
     }
 
-    async putSettings(tx: Tx, row: Omit<SettingsRow, 'revision' | 'updatedAt'>): Promise<SettingsRow> {
+    async putSettings(tx: Tx, row: Omit<StoredSettings, 'revision'>): Promise<SettingsRow> {
         const [saved] = await tx
             .insert(settings)
             .values(row)

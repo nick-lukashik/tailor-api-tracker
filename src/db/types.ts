@@ -17,3 +17,5 @@ export type TaskRow = typeof schema.tasks.$inferSelect
 export type NewTask = typeof schema.tasks.$inferInsert
 export type FunnelRecordRow = typeof schema.funnelRecords.$inferSelect
 export type SettingsRow = typeof schema.settings.$inferSelect
+/** The settings this service reads and writes: the limits' columns are unused since D-158. */
+export type StoredSettings = Omit<SettingsRow, 'dailyLimits' | 'weekdayTotal' | 'weekendTotal' | 'updatedAt'>

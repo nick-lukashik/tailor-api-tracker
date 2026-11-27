@@ -211,20 +211,12 @@ export const followUpSchema = z
     })
 export type FollowUp = z.output<typeof followUpSchema>
 
-const limit = z.int().min(0).max(100)
-const limits = keyed(groups, limit.optional())
-
 export const settingsSchema = z
     .object({
         timeZone: z.string(),
         /** An application with no news for this many days is "no answer?". */
         followUpDays: z.int(),
         goals: keyed(conversionNames, z.number()),
-        /** At most this many applications a day per group; a group not named has no limit. */
-        dailyLimits: limits,
-        /** At most this many applications on a weekday, on Saturday or Sunday; null: no limit. */
-        weekdayTotal: z.int().nullable(),
-        weekendTotal: z.int().nullable(),
         revision: z.int(),
     })
     .meta({
@@ -245,9 +237,6 @@ export const updateSettingsSchema = z
                 techPassed: share.optional(),
             })
             .optional(),
-        dailyLimits: limits.optional(),
-        weekdayTotal: z.int().min(0).max(200).nullable().optional(),
-        weekendTotal: z.int().min(0).max(200).nullable().optional(),
     })
     .meta({
         id: 'UpdateTrackerSettings',
@@ -358,12 +347,6 @@ export const todaySchema = z
             appliedToday: keyed(groups, z.int()),
             /** Moved to `applied` today in all, those of no group (not triaged, not matched) too. */
             appliedTodayTotal: z.int(),
-            /** What each group's limit leaves today; null: no limit. */
-            left: keyed(groups, z.int().nullable()),
-            /** What the day's total leaves; null: no total. */
-            dayLeft: z.int().nullable(),
-            /** Candidates over a limit, not in the list. */
-            overLimit: z.int(),
             /** Candidates beyond `limit`. */
             more: z.int(),
             /** Candidates with no group yet: triage them first. */
