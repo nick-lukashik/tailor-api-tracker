@@ -24,7 +24,7 @@ const at = (name: string) =>
         precision: 3,
     })
 
-/** What an import brought along that has no column of its own: the sheet's row as it was. */
+/** What the removed sheet import brought along (D-166); not written any more. */
 export type Imported = {
     source: string
     ref: string
@@ -77,9 +77,9 @@ export const vacancySnapshots = pgTable(
 
 /**
  * One application: a person and a vacancy of the base, once per pair. An
- * imported row whose link is still being read waits with `raw_id` and no
+ * application whose link is still being read waits with `raw_id` and no
  * vacancy; the vacancy comes with `catalog.vacancy.upserted.v1` of that raw
- * item. A row that turns out to be a vacancy the person already has points at
+ * item. One that turns out to be a vacancy the person already has points at
  * that application (`same_as`) and keeps no vacancy of its own.
  */
 export const applications = pgTable(
@@ -88,7 +88,7 @@ export const applications = pgTable(
         id: uuid('id').primaryKey(),
         userId: uuid('user_id').notNull(),
         vacancyId: uuid('vacancy_id'),
-        /** The raw item of tailor-api-sources an imported link became, until it is a vacancy. */
+        /** The raw item of tailor-api-sources its link became, until it is a vacancy. */
         rawId: uuid('raw_id'),
         /** What to call it before there is a vacancy (the row's own text). */
         label: text('label'),
@@ -99,8 +99,9 @@ export const applications = pgTable(
         notes: text('notes').notNull().default(''),
         /** Unused since there is no AI split of CVs (D-161); to be dropped by a later migration. */
         cvVariant: text('cv_variant'),
-        /** An import's key of the row (`queue:86`): the same row imported again changes this application. */
+        /** The person's own key of it (`queue:86`), once per person. */
         externalRef: text('external_ref'),
+        /** Unused since the import went (D-166); to be dropped by a later migration. */
         imported: jsonb('imported').$type<Imported>(),
         sameAs: uuid('same_as'),
         match: jsonb('match').$type<MatchSummary>(),

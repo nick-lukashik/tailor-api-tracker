@@ -16,7 +16,7 @@ import {
 } from './pool.events.js'
 import { PoolService } from './pool.service.js'
 
-/** The catalog's vacancies: copies, and imported links that became vacancies. */
+/** The catalog's vacancies: copies, and links of applications that became vacancies. */
 export const catalogQueue = defineQueue('tailor-api-tracker.catalog-vacancies', [
     {
         producer: CATALOG_PRODUCER,
@@ -96,7 +96,7 @@ export class PoolConsumers implements OnApplicationBootstrap {
                                 rawId: event.payload.rawId,
                                 linked,
                             },
-                            'Imported links became applications',
+                            'Waiting applications got their vacancy',
                         )
                 }
             }

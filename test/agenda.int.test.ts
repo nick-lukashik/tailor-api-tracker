@@ -471,197 +471,86 @@ describe('the agenda', () => {
         })
     })
 
-    it('imports the sheets: the funnel, interviews and tasks, once', async () => {
-        const known = await add({
-            company: 'Bitwise Example',
-        })
-        await add({
-            company: 'Quizly',
-        })
-        const file = {
-            source: 'sheets 2026-11-25',
-            timeZone: 'Asia/Tbilisi',
-            year: 2026,
-            funnel: {
-                goals: {
-                    appliedToHr: 0.08,
-                    hrToTech: 0.5,
-                    techPassed: 0.5,
-                },
-                rows: [
-                    {
-                        row: 6,
-                        week: 'Сен–ноя (оценка)',
-                        applied: 400,
-                        hr: 30,
-                        tech: 10,
-                        passed: 4,
-                        offers: 0,
-                    },
-                    {
-                        row: 7,
-                        week: '12–15.11',
-                        applied: 10,
-                        hr: null,
-                    },
-                    {
-                        row: 8,
-                        week: '16–22.11',
-                    },
-                    {
-                        row: 9,
-                        week: '28.12–03.01',
-                    },
-                    {
-                        row: 15,
-                        week: 'Итого с 12.11',
-                        applied: 10,
-                    },
-                    {
-                        row: 16,
-                        week: 'Неделя',
-                    },
-                ],
+    it('takes funnel figures recorded by hand over the counted ones, a longer period apart', async () => {
+        const entered = await add(
+            {},
+            {
+                status: 'applied',
+                statusAt: '2026-11-12T10:00:00.000Z',
+                countInFunnel: false,
             },
-            interviews: [
-                {
-                    row: 2,
-                    date: '2026-11-16',
-                    company: 'Example Pay',
-                    stage: 'HR-скрин',
-                    next: '13:30–14:15 по Тбилиси, Google Meet',
-                },
-                {
-                    row: 3,
-                    date: '2026-11-19',
-                    company: 'Bitwise Example',
-                    stage: 'Тех',
-                    result: 'Жду ответа',
-                },
-                {
-                    row: 4,
-                    date: '2026-11-20',
-                    company: 'Example Pay',
-                    stage: 'Звонок',
-                },
-            ],
-            tasks: [
-                {
-                    row: 2,
-                    date: '2026-10-30',
-                    company: 'Bitwise Example',
-                    ask: 'Онлайн-тест и видеоинтервью',
-                    type: 'Живой процесс',
-                    todo: 'Пройти первым',
-                    status: 'Не начато',
-                },
-                {
-                    row: 3,
-                    date: '2026-10-12',
-                    company: 'Quizly',
-                    ask: 'Технический квиз',
-                    type: 'Тест',
-                    status: 'Сделано',
-                },
-            ],
-        }
+        )
+        const counted = await add(
+            {},
+            {
+                status: 'applied',
+                statusAt: '2026-11-17T10:00:00.000Z',
+            },
+        )
+        expect(entered.id).not.toBe(counted.id)
         const person = await as()
-        const first = await person.post('/api/v1/imports/sheets').send(file)
-        expect(first.status).toBe(200)
-        expect(first.body).toMatchObject({
-            funnel: {
-                created: 4,
-                total: 1,
-                refused: 1,
-            },
-            interviews: {
-                created: 2,
-                refused: 1,
-            },
-            tasks: {
-                created: 2,
-            },
-            applicationsCreated: 1,
-            tasksLinked: 1,
-            statusesMoved: 2,
+        const week = await person.put('/api/v1/funnel/records').send({
+            label: '12–15.11',
+            from: '2026-11-12',
+            to: '2026-11-15',
+            applied: 10,
+            hr: 0,
+            source: 'sheet 2026-11-25',
         })
-        expect(first.body.problems).toEqual([
-            {
-                sheet: 'funnel',
-                row: 16,
-                problem: 'cannot read the period "Неделя"',
-            },
-            {
-                sheet: 'interviews',
-                row: 4,
-                problem: 'unknown stage "Звонок"',
-            },
-        ])
-        expect((await person.get(`/api/v1/applications/${known.id}`)).body.application.status).toBe('tech')
-        const made = (await person.get('/api/v1/applications?q=Example%20Pay')).body.items
-        expect(made).toMatchObject([
-            {
-                label: 'Example Pay',
-                vacancyId: null,
-                status: 'hr',
-            },
-        ])
-        const interviews = (await person.get('/api/v1/interviews?from=2026-11-16&to=2026-11-16')).body.items
-        expect(interviews[0]).toMatchObject({
-            startsAt: '2026-11-16T09:30:00.000Z',
-            timeZone: 'Asia/Tbilisi',
+        expect(week.status).toBe(200)
+        expect(week.body).toMatchObject({
+            label: '12–15.11',
+            from: '2026-11-12',
+            to: '2026-11-15',
+            estimate: false,
+            applied: 10,
+            hr: 0,
+            tech: null,
+            source: 'sheet 2026-11-25',
         })
-        const tasks = (await person.get('/api/v1/tasks')).body.items
-        expect(tasks).toMatchObject([
-            {
-                receivedOn: '2026-10-12',
-                applicationId: null,
-                company: 'Quizly',
-                kind: 'test',
-                status: 'done',
-            },
-            {
-                receivedOn: '2026-10-30',
-                applicationId: known.id,
-                kind: 'live_process',
-                status: 'todo',
-            },
-        ])
-        expect((await person.get('/api/v1/settings')).body.timeZone).toBe('Asia/Tbilisi')
+        const months = await person.put('/api/v1/funnel/records').send({
+            label: 'Sep–Nov (estimate)',
+            from: '2026-09-01',
+            to: '2026-11-30',
+            estimate: true,
+            applied: 40,
+            hr: 3,
+        })
+        expect(months.body.source).toBe('person')
+        // The same range again replaces the record.
+        const replaced = await person.put('/api/v1/funnel/records').send({
+            label: '12–15.11',
+            from: '2026-11-12',
+            to: '2026-11-15',
+            applied: 12,
+        })
+        expect(replaced.body.id).toBe(week.body.id)
+        expect(replaced.body.hr).toBeNull()
 
-        const funnel = (await person.get('/api/v1/funnel?from=2026-11-09&to=2027-01-03')).body
-        expect(funnel.weeks).toHaveLength(8)
+        const funnel = (await person.get('/api/v1/funnel?from=2026-11-09&to=2026-11-22')).body
+        expect(funnel.weeks).toHaveLength(2)
         expect(funnel.weeks[0]).toMatchObject({
             start: '2026-11-09',
             recordLabels: [
                 '12–15.11',
             ],
-            figures: {
-                applied: 10,
-                hr: 0,
+            counted: {
+                applied: 0,
             },
-            conversions: {
-                appliedToHr: 0,
+            figures: {
+                applied: 12,
             },
         })
         expect(funnel.weeks[1]).toMatchObject({
             start: '2026-11-16',
+            recorded: null,
             figures: {
-                applied: 0,
-                hr: 2,
-                tech: 1,
+                applied: 1,
             },
-        })
-        expect(funnel.total.figures).toEqual({
-            applied: 10,
-            hr: 2,
-            tech: 1,
-            passed: 0,
-            offers: 0,
         })
         expect(funnel.periods).toMatchObject([
             {
-                label: 'Сен–ноя (оценка)',
+                label: 'Sep–Nov (estimate)',
                 estimate: true,
                 conversions: {
                     appliedToHr: 0.075,
@@ -669,22 +558,55 @@ describe('the agenda', () => {
             },
         ])
 
-        const again = await person.post('/api/v1/imports/sheets').send(file)
-        expect(again.body).toMatchObject({
-            funnel: {
-                created: 0,
-                updated: 4,
-            },
-            interviews: {
-                created: 0,
-                kept: 2,
-            },
-            tasks: {
-                created: 0,
-                kept: 2,
-            },
-            applicationsCreated: 0,
-            statusesMoved: 0,
+        const records = (await person.get('/api/v1/funnel/records')).body.items
+        expect(records.map((item: { label: string }) => item.label)).toEqual([
+            'Sep–Nov (estimate)',
+            '12–15.11',
+        ])
+        expect((await (await as(OTHER)).get('/api/v1/funnel/records')).body.items).toEqual([])
+        expect((await (await as(OTHER)).delete(`/api/v1/funnel/records/${week.body.id}`)).status).toBe(404)
+        expect((await person.delete(`/api/v1/funnel/records/${week.body.id}`)).status).toBe(204)
+        expect((await person.get('/api/v1/funnel/records')).body.items).toHaveLength(1)
+        const bad = await person.put('/api/v1/funnel/records').send({
+            label: 'Backwards',
+            from: '2026-11-15',
+            to: '2026-11-12',
         })
+        expect(bad.status).toBe(400)
+    })
+
+    it('finds an interview and a task again by the person’s own reference', async () => {
+        const application = await add(
+            {},
+            {
+                status: 'applied',
+            },
+        )
+        const person = await as()
+        const interview = {
+            day: '2026-11-16',
+            stage: 'hr',
+            externalRef: 'interviews:4',
+        }
+        const first = await person.post(`/api/v1/applications/${application.id}/interviews`).send(interview)
+        expect(first.status).toBe(201)
+        expect(first.body.externalRef).toBe('interviews:4')
+        const again = await person.post(`/api/v1/applications/${application.id}/interviews`).send(interview)
+        expect(again.status).toBe(409)
+        expect(again.body.interviewId).toBe(first.body.id)
+
+        const task = {
+            company: 'Example Quiz',
+            ask: 'A technical quiz',
+            kind: 'test',
+            externalRef: 'mail:7',
+        }
+        const made = await person.post('/api/v1/tasks').send(task)
+        expect(made.status).toBe(201)
+        const twice = await person.post('/api/v1/tasks').send(task)
+        expect(twice.status).toBe(409)
+        expect(twice.body.taskId).toBe(made.body.id)
+        // Another person's references are their own.
+        expect((await (await as(OTHER)).post('/api/v1/tasks').send(task)).status).toBe(201)
     })
 })

@@ -31,6 +31,7 @@ export type NewEvent = {
     to?: string | null
     by?: string | null
     cause?: string | null
+    at?: Date
 }
 
 @Injectable()
@@ -93,7 +94,7 @@ export class PoolRepository {
         )
     }
 
-    /** One at a time per person and vacancy (or per person and import key): two requests cannot both create. */
+    /** One at a time per person and vacancy (or per person and own key): two requests cannot both create. */
     async lockKey(tx: Tx, key: string) {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`)
     }
@@ -124,7 +125,7 @@ export class PoolRepository {
         return row
     }
 
-    /** Imported links of a raw item that wait for their vacancy, of every person. */
+    /** Applications of a raw item's link that wait for its vacancy, of every person. */
     async waitingFor(tx: Tx, rawId: string): Promise<ApplicationRow[]> {
         return tx
             .select()

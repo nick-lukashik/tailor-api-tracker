@@ -169,132 +169,96 @@ describe('the pool', () => {
         ])
     })
 
-    it('imports the queue: links what is a vacancy, waits for what is being read, points a repeat at the first', async () => {
+    it('adds an application by a link being read or by a name, keyed by the person’s own reference', async () => {
         const known = catalogVacancy({
             company: 'Acme, Inc.',
         })
         t.catalog.put(known)
-        const rawId = uuidv7()
-        const rows = [
-            {
-                number: 86,
-                group: 'A',
-                priority: 1,
-                vacancy: 'Acme — Senior Backend, Node.js',
-                url: 'https://jobs.example.com/acme/1',
-                cv: 'С AI-частью',
-                notes: 'The stack matches.',
-                check: 'По тексту',
-                status: 'Отправлено',
-                baseCv: '-',
-                missing: 'Kafka',
-                textNeeded: false,
-                rawId: uuidv7(),
-                vacancyId: known.id,
-            },
-            {
-                number: 87,
-                group: 'B',
-                priority: 3,
-                vacancy: 'Waiting Co — Full-stack',
-                url: 'https://jobs.example.com/waiting/2',
-                cv: 'Без AI-части',
-                notes: '',
-                status: 'Не начато',
-                rawId,
-                vacancyId: null,
-            },
-            {
-                number: 88,
-                group: '?',
-                priority: null,
-                vacancy: 'Acme again, from another board',
-                url: 'https://board.example.com/acme',
-                status: 'Не начато',
-                rawId: uuidv7(),
-                vacancyId: known.id,
-            },
-            {
-                number: 141,
-                group: 'B',
-                priority: '2',
-                vacancy: 'No link at all',
-                url: null,
-                status: 'Ждёт ответа',
-            },
-        ]
         const person = await as()
-        const imported = await person.post('/api/v1/applications/imports/queue').send({
-            source: 'queue 2026-11-25',
-            rows,
-        })
-        expect(imported.status).toBe(200)
-        expect(imported.body).toMatchObject({
-            created: 4,
-            updated: 0,
-            outcomes: {
-                linked: 1,
-                waiting: 1,
-                same_as: 1,
-                no_vacancy: 1,
-            },
-        })
-        const byRef = Object.fromEntries(
-            imported.body.items.map((item: { ref: string; applicationId: string }) => [
-                item.ref,
-                item.applicationId,
-            ]),
-        )
-        const first = (await person.get(`/api/v1/applications/${byRef['queue:86']}`)).body
-        expect(first.application).toMatchObject({
+        const first = await person.post('/api/v1/applications').send({
             vacancyId: known.id,
+            externalRef: 'queue:86',
             status: 'applied',
             group: 'A',
             priority: 1,
             notes: 'The stack matches.',
+            statusAt: '2026-11-10T09:00:00.000Z',
+            countInFunnel: false,
+        })
+        expect(first.status).toBe(201)
+        expect(first.body).toMatchObject({
+            vacancyId: known.id,
             externalRef: 'queue:86',
-            imported: {
-                source: 'queue 2026-11-25',
-                columns: {
-                    missing: 'Kafka',
-                    baseCv: '-',
-                },
+            status: 'applied',
+            group: 'A',
+            priority: 1,
+            notes: 'The stack matches.',
+            statusChangedAt: '2026-11-10T09:00:00.000Z',
+            activityAt: '2026-11-10T09:00:00.000Z',
+        })
+        expect(first.body).not.toHaveProperty('imported')
+        const history = (await person.get(`/api/v1/applications/${first.body.id}`)).body.history
+        expect(history).toMatchObject([
+            {
+                kind: 'created',
+                to: 'applied',
+                cause: 'entered',
+                at: '2026-11-10T09:00:00.000Z',
             },
-        })
-        expect(first.sameAs.map((item: { id: string }) => item.id)).toEqual([
-            byRef['queue:88'],
-        ])
-        const loose = (await person.get(`/api/v1/applications/${byRef['queue:141']}`)).body.application
-        expect(loose).toMatchObject({
-            vacancyId: null,
-            rawId: null,
-            group: 'B',
-            priority: 2,
-            status: 'new',
-            notes: 'Status in the sheet: Ждёт ответа',
-        })
-        expect((await person.get(`/api/v1/applications/${byRef['queue:88']}`)).body.application).toMatchObject({
-            group: null,
-            sameAs: byRef['queue:86'],
-            notes: 'Group in the sheet: ?',
-        })
-        // Without sameAs=true the repeat stays out of the list.
-        expect((await list()).map(item => item.id)).toEqual([
-            byRef['queue:86'],
-            byRef['queue:141'],
-            byRef['queue:87'],
-        ])
-        expect((await list('?waiting=true')).map(item => item.id)).toEqual([
-            byRef['queue:87'],
         ])
 
-        // The waiting link becomes a vacancy: the application gets it and is announced.
+        const sameRef = await person.post('/api/v1/applications').send({
+            label: 'Another row',
+            externalRef: 'queue:86',
+        })
+        expect(sameRef.status).toBe(409)
+        expect(sameRef.body.applicationId).toBe(first.body.id)
+
+        const rawId = uuidv7()
+        const waiting = await person.post('/api/v1/applications').send({
+            rawId,
+            label: 'Waiting Co — Full-stack',
+            externalRef: 'queue:87',
+            group: 'B',
+            priority: 3,
+        })
+        expect(waiting.status).toBe(201)
+        expect(waiting.body).toMatchObject({
+            vacancyId: null,
+            rawId,
+            label: 'Waiting Co — Full-stack',
+            status: 'new',
+        })
+        const repeatRaw = uuidv7()
+        const repeat = await person.post('/api/v1/applications').send({
+            rawId: repeatRaw,
+            externalRef: 'queue:88',
+        })
+        const loose = await person.post('/api/v1/applications').send({
+            label: 'No link at all',
+            externalRef: 'queue:141',
+            group: 'B',
+            priority: 2,
+        })
+        expect(loose.body).toMatchObject({
+            vacancyId: null,
+            rawId: null,
+            label: 'No link at all',
+        })
+        expect((await list('?waiting=true')).map(item => item.id).sort()).toEqual(
+            [
+                waiting.body.id,
+                repeat.body.id,
+            ].sort(),
+        )
+
+        // The link becomes a vacancy: the application gets it and is announced.
         const parsed = catalogVacancy({
             company: 'Waiting Co',
         })
         await t.bus.publish(upsertedEvent(parsed, rawId, OWNER))
         const linked = await eventually(async () => {
-            const item = (await person.get(`/api/v1/applications/${byRef['queue:87']}`)).body.application
+            const item = (await person.get(`/api/v1/applications/${waiting.body.id}`)).body.application
             return item.vacancyId ? item : undefined
         })
         expect(linked).toMatchObject({
@@ -303,37 +267,33 @@ describe('the pool', () => {
                 company: 'Waiting Co',
             },
         })
-        expect(await published('tracker.application.created.v1', byRef['queue:87'])).toMatchObject({
+        expect(await published('tracker.application.created.v1', waiting.body.id)).toMatchObject({
             payload: {
                 vacancyId: parsed.id,
-                origin: 'import',
+                origin: 'person',
                 group: 'B',
             },
         })
 
-        // A second import leaves what the person changed.
-        await person.patch(`/api/v1/applications/${byRef['queue:86']}`).send({
-            status: 'hr',
+        // A link that turns out to be a vacancy the person has points at that application.
+        await t.bus.publish(upsertedEvent(known, repeatRaw, OWNER))
+        const same = await eventually(async () => {
+            const item = (await person.get(`/api/v1/applications/${repeat.body.id}`)).body.application
+            return item.sameAs ? item : undefined
         })
-        const again = await person.post('/api/v1/applications/imports/queue').send({
-            rows: [
-                {
-                    ...rows[0],
-                    missing: 'Kafka, Knex',
-                },
-            ],
+        expect(same.sameAs).toBe(first.body.id)
+
+        const nothing = await person.post('/api/v1/applications').send({
+            status: 'new',
         })
-        expect(again.body).toMatchObject({
-            created: 0,
-            updated: 1,
+        expect(nothing.status).toBe(400)
+        const future = await person.post('/api/v1/applications').send({
+            label: 'Later',
+            statusAt: new Date(Date.now() + 86_400_000).toISOString(),
         })
-        expect((await person.get(`/api/v1/applications/${byRef['queue:86']}`)).body.application).toMatchObject({
-            status: 'hr',
-            imported: {
-                columns: {
-                    missing: 'Kafka, Knex',
-                },
-            },
+        expect(future.status).toBe(400)
+        expect(future.body.details[0]).toMatchObject({
+            path: 'statusAt',
         })
     })
 

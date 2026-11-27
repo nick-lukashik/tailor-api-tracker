@@ -14,7 +14,7 @@ const body = (text: string) =>
         extra: true,
     })
 
-/** An import whose serialized size is exactly `bytes`; the unknown field `extra` makes it invalid. */
+/** A body whose serialized size is exactly `bytes`; the unknown field `extra` makes it invalid. */
 const saveOfSize = (bytes: number) => body('x'.repeat(bytes - body('').length))
 
 describe('request body limit (1 MiB)', () => {
@@ -28,7 +28,7 @@ describe('request body limit (1 MiB)', () => {
     })
 
     const post = async (contentType: string, payload: string) =>
-        (await t.as()).post('/api/v1/applications/imports/queue').set('content-type', contentType).send(payload)
+        (await t.as()).post('/api/v1/applications').set('content-type', contentType).send(payload)
 
     it('parses a JSON body of exactly 1 MiB (and then validates it)', async () => {
         const res = await post('application/json', saveOfSize(MiB))
@@ -70,7 +70,7 @@ describe('request body limit (1 MiB)', () => {
                     host: '127.0.0.1',
                     port,
                     method: 'POST',
-                    path: '/api/v1/applications/imports/queue',
+                    path: '/api/v1/applications',
                     headers: {
                         authorization,
                         'content-type': 'application/json',

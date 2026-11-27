@@ -2,19 +2,28 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DB } from '../common/database/database.js'
 import { AppError, notFound } from '../common/http/app-error.js'
 import { OutboxRelay } from '../common/messaging/outbox-relay.js'
-import type { ApplicationRow, Db, NewInterview, NewTask, SettingsRow, SnapshotRow, Tx } from '../db/types.js'
-import { companyKey } from '../pool/company-key.js'
+import type {
+    ApplicationRow,
+    Db,
+    FunnelRecordRow,
+    NewInterview,
+    NewTask,
+    SettingsRow,
+    SnapshotRow,
+    Tx,
+} from '../db/types.js'
 import { PoolRepository } from '../pool/pool.repository.js'
 import { PoolService, toApplication } from '../pool/pool.service.js'
-import { appliedStatuses, type Fit, type Group, groups, type Status } from '../pool/statuses.js'
+import { type Fit, type Group, groups, type Status } from '../pool/statuses.js'
 import { AgendaRepository, type WithApplication } from './agenda.repository.js'
 import type {
     CreateInterview,
     CreateTask,
     FunnelQuery,
+    FunnelRecordView,
     InterviewListQuery,
+    PutFunnelRecord,
     Settings,
-    SheetsImport,
     TaskListQuery,
     TodayQuery,
     UpdateInterview,
@@ -24,19 +33,8 @@ import type {
 import { type FunnelRecord, firstDays, funnel, type Goals } from './funnel.js'
 import { type InterviewResult, type InterviewStage, statusOfStage } from './kinds.js'
 import { toInterview, toTask } from './records.schemas.js'
-import {
-    companyOf,
-    interviewRef,
-    interviewTimes,
-    parsePeriod,
-    resultOf,
-    stageOf,
-    taskKindOf,
-    taskRef,
-    taskStatusOf,
-} from './sheets.js'
 import { applyToday } from './today.js'
-import { addDays, dayOf, isWeekend, timeOf } from './zoned.js'
+import { addDays, dayOf, interviewTimes, isWeekend, timeOf } from './zoned.js'
 
 const DAY_MS = 86_400_000
 
@@ -95,19 +93,33 @@ const statusAfter = (stage: InterviewStage, result: InterviewResult | null | und
 const groupOf = (application: ApplicationRow): Group | null =>
     (application.group as Group | null) ?? application.match?.group ?? null
 
-type Outcomes = Record<'created' | 'updated' | 'kept' | 'total' | 'refused', number>
-const outcomes = (): Outcomes => ({
-    created: 0,
-    updated: 0,
-    kept: 0,
-    total: 0,
-    refused: 0,
+const toRecord = (row: FunnelRecordRow): FunnelRecordView => ({
+    id: row.id,
+    label: row.label,
+    from: row.fromDay,
+    to: row.toDay,
+    estimate: row.estimate,
+    applied: row.applied,
+    hr: row.hr,
+    tech: row.tech,
+    passed: row.passed,
+    offers: row.offers,
+    source: row.source,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
 })
+
+const conflict = (what: string, key: string, id: string) =>
+    new AppError('CONFLICT', `${what} with this externalRef exists`, undefined, {
+        extra: {
+            [key]: id,
+        },
+    })
 
 /**
  * What the spreadsheet did besides the queue: interviews, tasks from mail,
- * the weekly funnel, "no answer?" and the day's list, and the import of
- * those sheets.
+ * the weekly funnel with the weeks recorded by hand, "no answer?" and the
+ * day's list.
  */
 @Injectable()
 export class AgendaService {
@@ -157,6 +169,11 @@ export class AgendaService {
         const row = await this.db.transaction(async tx => {
             const application = await this.applications.lock(tx, userId, applicationId)
             if (!application) throw notFound('Application')
+            if (input.externalRef) {
+                await this.applications.lockKey(tx, `interview:${userId}:${input.externalRef}`)
+                const taken = await this.repository.interviewByRef(tx, userId, input.externalRef)
+                if (taken) throw conflict('An interview', 'interviewId', taken.id)
+            }
             const zone = input.timeZone ?? settings.timeZone
             const created = await this.repository.insertInterview(tx, {
                 userId,
@@ -172,6 +189,7 @@ export class AgendaService {
                 issues: input.issues ?? '',
                 reason: input.reason ?? '',
                 next: input.next ?? '',
+                externalRef: input.externalRef ?? null,
             })
             await this.applications.touch(tx, applicationId)
             await this.pool.advance(tx, application, statusAfter(input.stage, input.result), userId, 'interview')
@@ -264,9 +282,15 @@ export class AgendaService {
     async createTask(userId: string, input: CreateTask) {
         const row = await this.db.transaction(async tx => {
             await this.ownApplication(tx, userId, input.applicationId)
+            if (input.externalRef) {
+                await this.applications.lockKey(tx, `task:${userId}:${input.externalRef}`)
+                const taken = await this.repository.taskByRef(tx, userId, input.externalRef)
+                if (taken) throw conflict('A task', 'taskId', taken.id)
+            }
             const created = await this.repository.insertTask(tx, {
                 userId,
                 ...input,
+                externalRef: input.externalRef ?? null,
             })
             if (input.applicationId) await this.applications.touch(tx, input.applicationId)
             return created
@@ -336,6 +360,33 @@ export class AgendaService {
                 to: query.to,
             }),
         }
+    }
+
+    async records(userId: string) {
+        return {
+            items: (await this.repository.funnelRecords(userId)).map(toRecord),
+        }
+    }
+
+    async putRecord(userId: string, input: PutFunnelRecord) {
+        const { row } = await this.repository.putRecord(this.db, {
+            userId,
+            label: input.label,
+            fromDay: input.from,
+            toDay: input.to,
+            estimate: input.estimate,
+            applied: input.applied,
+            hr: input.hr,
+            tech: input.tech,
+            passed: input.passed,
+            offers: input.offers,
+            source: input.source,
+        })
+        return toRecord(row)
+    }
+
+    async deleteRecord(userId: string, id: string) {
+        if (!(await this.repository.deleteRecord(userId, id))) throw notFound('Funnel record')
     }
 
     async today(userId: string, query: TodayQuery, now = new Date()) {
@@ -452,217 +503,5 @@ export class AgendaService {
                 application: item.application ? toApplication(item.application, item.vacancy) : null,
             })),
         }
-    }
-
-    /**
-     * The sheets «Воронка», «Собеседования» and «Почта: тесты и интервью» in
-     * one transaction. An interview or a task found by its row's key is kept
-     * as it is; a funnel record takes the sheet's figures again.
-     */
-    async importSheets(userId: string, input: SheetsImport, now = new Date()) {
-        const result = await this.db.transaction(async tx => {
-            await this.applications.lockKey(tx, `sheets:${userId}`)
-            const known = await this.repository.settings(userId, tx)
-            const current = await this.settingsRow(userId, tx)
-            const zone = input.timeZone ?? current.timeZone
-            if (!known || input.funnel?.goals)
-                await this.repository.putSettings(tx, {
-                    userId,
-                    timeZone: known ? current.timeZone : zone,
-                    followUpDays: current.followUpDays,
-                    goalAppliedToHr: input.funnel?.goals?.appliedToHr ?? current.goalAppliedToHr,
-                    goalHrToTech: input.funnel?.goals?.hrToTech ?? current.goalHrToTech,
-                    goalTechPassed: input.funnel?.goals?.techPassed ?? current.goalTechPassed,
-                    dailyLimits: current.dailyLimits,
-                    weekdayTotal: current.weekdayTotal,
-                    weekendTotal: current.weekendTotal,
-                })
-            const problems: {
-                sheet: 'funnel' | 'interviews' | 'tasks'
-                row: number | null
-                problem: string
-            }[] = []
-            const counts = {
-                funnel: outcomes(),
-                interviews: outcomes(),
-                tasks: outcomes(),
-            }
-
-            let year = input.year ?? Number(dayOf(now, zone).slice(0, 4))
-            let lastFrom: string | undefined
-            for (const row of input.funnel?.rows ?? []) {
-                let period = parsePeriod(row.week, year)
-                // A label of January after December rows: the next year.
-                if (period && period !== 'total' && lastFrom && period.fromDay < addDays(lastFrom, -180)) {
-                    year += 1
-                    period = parsePeriod(row.week, year)
-                }
-                if (period === 'total') {
-                    counts.funnel.total += 1
-                    continue
-                }
-                if (!period) {
-                    counts.funnel.refused += 1
-                    problems.push({
-                        sheet: 'funnel',
-                        row: row.row ?? null,
-                        problem: `cannot read the period "${row.week}"`,
-                    })
-                    continue
-                }
-                lastFrom = period.fromDay
-                const figure = (value: number | '' | null | undefined) =>
-                    value === '' || value === undefined ? null : value
-                const saved = await this.repository.putRecord(tx, {
-                    userId,
-                    label: row.week,
-                    ...period,
-                    applied: figure(row.applied),
-                    hr: figure(row.hr),
-                    tech: figure(row.tech),
-                    passed: figure(row.passed),
-                    offers: figure(row.offers),
-                    source: input.source,
-                })
-                counts.funnel[saved.created ? 'created' : 'updated'] += 1
-            }
-
-            let pool = await this.repository.withCompanies(tx, userId)
-            const atCompany = (key: string | null) =>
-                key
-                    ? pool.filter(
-                          item =>
-                              companyKey(item.company) === key
-                              || (!item.application.vacancyId
-                                  && companyKey(companyOf(item.application.label ?? '')) === key),
-                      )
-                    : []
-            const applied = (item: (typeof pool)[number]) =>
-                (appliedStatuses as readonly string[]).includes(item.application.status)
-            let applicationsCreated = 0
-            let statusesMoved = 0
-
-            for (const row of input.interviews) {
-                const stage = stageOf(row.stage)
-                if (!stage) {
-                    counts.interviews.refused += 1
-                    problems.push({
-                        sheet: 'interviews',
-                        row: row.row ?? null,
-                        problem: `unknown stage "${row.stage}"`,
-                    })
-                    continue
-                }
-                const result = resultOf(row.result)
-                if (row.result?.trim() && !result)
-                    problems.push({
-                        sheet: 'interviews',
-                        row: row.row ?? null,
-                        problem: `unknown result "${row.result}": left empty`,
-                    })
-                const company = companyOf(row.company)
-                const key = companyKey(company)
-                const ref = interviewRef(row.date, company, stage)
-                if (await this.repository.interviewByRef(tx, userId, ref)) {
-                    counts.interviews.kept += 1
-                    continue
-                }
-                const found = atCompany(key)
-                let application = (found.find(applied) ?? found[0])?.application
-                if (!application) {
-                    application = await this.applications.insert(tx, {
-                        userId,
-                        label: row.company,
-                        status: 'applied',
-                        externalRef: `sheets:company:${key ?? row.company.toLowerCase()}`.slice(0, 300),
-                        imported: {
-                            source: input.source,
-                            ref: `interviews:${row.row ?? ref}`,
-                            columns: {
-                                company: row.company,
-                            },
-                        },
-                    })
-                    await this.applications.addEvents(tx, [
-                        {
-                            applicationId: application.id,
-                            kind: 'imported',
-                            to: 'applied',
-                            by: userId,
-                        },
-                    ])
-                    applicationsCreated += 1
-                }
-                await this.repository.insertInterview(tx, {
-                    userId,
-                    applicationId: application.id,
-                    day: row.date,
-                    ...interviewTimes(row.date, zone, {
-                        time: row.time,
-                        endTime: row.endTime,
-                        text: row.next,
-                    }),
-                    timeZone: zone,
-                    stage,
-                    result,
-                    issues: row.issues ?? '',
-                    reason: row.reason ?? '',
-                    next: row.next ?? '',
-                    externalRef: ref,
-                })
-                const moved = await this.pool.advance(tx, application, statusAfter(stage, result), userId, 'interview')
-                if (moved.status !== application.status) statusesMoved += 1
-                await this.applications.touch(tx, application.id)
-                counts.interviews.created += 1
-                pool = await this.repository.withCompanies(tx, userId)
-            }
-
-            let tasksLinked = 0
-            for (const row of input.tasks) {
-                const status = taskStatusOf(row.status)
-                if (row.status?.trim() && !status)
-                    problems.push({
-                        sheet: 'tasks',
-                        row: row.row ?? null,
-                        problem: `unknown status "${row.status}": taken as todo`,
-                    })
-                const company = companyOf(row.company)
-                const ref = taskRef(row.date ?? null, company, row.ask)
-                if (await this.repository.taskByRef(tx, userId, ref)) {
-                    counts.tasks.kept += 1
-                    continue
-                }
-                const candidates = atCompany(companyKey(company)).filter(applied)
-                const application = candidates.length === 1 ? candidates[0]?.application : undefined
-                const link =
-                    typeof row.link === 'string' && /^https?:\/\//.test(row.link.trim()) ? row.link.trim() : null
-                await this.repository.insertTask(tx, {
-                    userId,
-                    applicationId: application?.id ?? null,
-                    company: row.company,
-                    kind: taskKindOf(row.type, row.ask),
-                    ask: row.ask,
-                    todo: row.todo ?? '',
-                    status: status ?? 'todo',
-                    receivedOn: row.date ?? null,
-                    link: link && link.length <= 4_000 ? link : null,
-                    externalRef: ref,
-                })
-                if (application) {
-                    tasksLinked += 1
-                    await this.applications.touch(tx, application.id)
-                }
-                counts.tasks.created += 1
-            }
-            return {
-                ...counts,
-                applicationsCreated,
-                tasksLinked,
-                statusesMoved,
-                problems,
-            }
-        })
-        this.relay.kick()
-        return result
     }
 }

@@ -63,35 +63,22 @@ export const matchSummarySchema = z
 export const applicationSchema = z
     .object({
         id: z.uuid(),
-        /** Null while an imported link is still being read and parsed, and for a row that is the same as another. */
+        /** Null while its link is still being read and parsed, without a link, and for one that is the same as another. */
         vacancyId: z.uuid().nullable(),
+        /** The raw item of tailor-api-sources its link became, until that is a vacancy. */
         rawId: z.uuid().nullable(),
-        /** What the application is called before there is a vacancy (an imported row's text). */
+        /** What the application is called before there is a vacancy (a company, a role). */
         label: z.string().nullable(),
         status: z.enum(statuses),
         group: z.enum(groups).nullable(),
         priority: z.int().nullable(),
         notes: z.string(),
+        /** The person's own key of it (the row number of their list), once per person. */
         externalRef: z.string().nullable(),
-        /** The application this one turned out to be (an imported row of a vacancy the person already has). */
+        /** The application this one turned out to be (a link of a vacancy the person already has). */
         sameAs: z.uuid().nullable(),
         vacancy: vacancySnapshotSchema.nullable(),
         match: matchSummarySchema.nullable(),
-        imported: z
-            .object({
-                source: z.string(),
-                ref: z.string(),
-                columns: z.record(
-                    z.string(),
-                    z.union([
-                        z.string(),
-                        z.number(),
-                        z.boolean(),
-                        z.null(),
-                    ]),
-                ),
-            })
-            .nullable(),
         /** Pass as `baseRevision` with a change. */
         revision: z.int(),
         createdAt: z.iso.datetime(),
@@ -108,12 +95,12 @@ export type Application = z.output<typeof applicationSchema>
 export const applicationEventSchema = z
     .object({
         id: z.uuid(),
-        /** `created`, `status`, `group`, `priority`, `notes`, `linked`, `same_as`, `imported`, `match`, `follow_up` (`to`: what was sent); `cv` in old rows. */
+        /** `created`, `status`, `group`, `priority`, `notes`, `linked`, `same_as`, `match`, `follow_up` (`to`: what was sent); `imported` and `cv` in old rows. */
         kind: z.string(),
         from: z.string().nullable(),
         to: z.string().nullable(),
         by: z.uuid().nullable(),
-        /** Why a status changed when the person did not set it directly: `interview`. */
+        /** Why a status changed when the person did not set it directly: `interview`; `entered`: an application entered afterwards that the funnel does not count. */
         cause: z.string().nullable(),
         at: z.iso.datetime(),
     })
@@ -128,7 +115,7 @@ export const applicationDetailSchema = z
         history: z.array(applicationEventSchema),
         /** The person's other applications to the same company that got as far as `applied`. */
         appliedBefore: z.array(applicationSchema),
-        /** Other applications that are the same as this one (imported twice). */
+        /** Other applications that are the same as this one (added twice by their links). */
         sameAs: z.array(applicationSchema),
         /** Its interviews, by day. */
         interviews: z.array(interviewSchema),
@@ -159,7 +146,7 @@ export const applicationListQuerySchema = z.object({
         ...fits,
         'none',
     ]).optional(),
-    /** `true`: only imported links that are not a vacancy yet; `false`: only those with a vacancy. */
+    /** `true`: only applications whose link is not a vacancy yet (`rawId`, no vacancy); `false`: only those with a vacancy. */
     waiting: z.stringbool().optional(),
     /** Applications that are the same as another are left out unless `true`. */
     sameAs: z.stringbool().default(false),
@@ -186,11 +173,28 @@ const notes = z.string().max(20_000)
 
 export const createApplicationSchema = z
     .strictObject({
-        vacancyId: z.uuid(),
+        /** A vacancy of the base. Without it, `rawId` or `label` (or both). */
+        vacancyId: z.uuid().optional(),
+        /** The raw item of tailor-api-sources a link became: the application gets its vacancy when the catalog has it. */
+        rawId: z.uuid().optional(),
+        /** What to call the application before there is a vacancy (a company, a role). */
+        label: z.string().trim().min(1).max(2_000).optional(),
+        /** The person's own key (the row number of their list): a second application with it is a 409 with `applicationId`. */
+        externalRef: z.string().trim().min(1).max(300).optional(),
         status: z.enum(statuses).default('new'),
         group: z.enum(groups).nullable().default(null),
         priority: z.int().min(1).max(100).nullable().default(null),
         notes: notes.default(''),
+        /** When the status was reached, for an application entered afterwards; by default now. Not in the future. */
+        statusAt: z.iso.datetime().optional(),
+        /** `false`: the funnel does not count this status (the person recorded those weeks by hand). */
+        countInFunnel: z.boolean().default(true),
+    })
+    .refine(value => value.vacancyId !== undefined || value.rawId !== undefined || value.label !== undefined, {
+        error: 'Give vacancyId, rawId or label',
+        path: [
+            'vacancyId',
+        ],
     })
     .meta({
         id: 'CreateApplication',
@@ -234,87 +238,4 @@ export const appliedBeforeSchema = z
     })
     .meta({
         id: 'AppliedBefore',
-    })
-
-const cell = z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-])
-
-/** One row of the owner's queue sheet («Очередь»), as the gateway sends it after the link went to intake. */
-export const queueRowSchema = z.looseObject({
-    number: z.int().min(1),
-    group: z.string().nullable().optional(),
-    priority: z
-        .union([
-            z.int(),
-            z.string(),
-            z.null(),
-        ])
-        .optional(),
-    vacancy: z.string().max(2_000).nullable().optional(),
-    url: z.string().max(4_000).nullable().optional(),
-    cv: cell.optional(),
-    notes: z.string().max(20_000).nullable().optional(),
-    check: cell.optional(),
-    status: z.string().max(200).nullable().optional(),
-    baseCv: cell.optional(),
-    missing: cell.optional(),
-    textNeeded: cell.optional(),
-    /** The raw item the link became in tailor-api-sources; null without a link or when intake refused it. */
-    rawId: z.uuid().nullable().optional(),
-    /** The vacancy that raw item already is, if the catalog has it. */
-    vacancyId: z.uuid().nullable().optional(),
-    /** Why intake refused the link, if it did. */
-    intakeError: z.string().max(500).nullable().optional(),
-})
-export type QueueRow = z.output<typeof queueRowSchema>
-
-export const queueImportSchema = z
-    .strictObject({
-        /** Which sheet (and when), kept with every row. */
-        source: z.string().trim().min(1).max(200).default('queue'),
-        rows: z.array(queueRowSchema).min(1).max(1_000),
-    })
-    .meta({
-        id: 'QueueImport',
-    })
-export type QueueImport = z.output<typeof queueImportSchema>
-
-export const importOutcomes = [
-    /** The row's vacancy is in the pool. */
-    'linked',
-    /** The link is being read and parsed; the vacancy comes with its event. */
-    'waiting',
-    /** The vacancy is already another application of the person: this row points at it. */
-    'same_as',
-    /** No link, or intake refused it: an application with the row's text only. */
-    'no_vacancy',
-] as const
-
-export const queueImportResultSchema = z
-    .object({
-        created: z.int(),
-        updated: z.int(),
-        outcomes: z.strictObject(
-            Object.fromEntries(
-                importOutcomes.map(outcome => [
-                    outcome,
-                    z.int(),
-                ]),
-            ) as Record<(typeof importOutcomes)[number], z.ZodInt>,
-        ),
-        items: z.array(
-            z.object({
-                ref: z.string(),
-                applicationId: z.uuid(),
-                created: z.boolean(),
-                outcome: z.enum(importOutcomes),
-            }),
-        ),
-    })
-    .meta({
-        id: 'QueueImportResult',
     })

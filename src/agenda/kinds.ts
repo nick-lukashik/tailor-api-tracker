@@ -1,6 +1,6 @@
 import type { Status } from '../pool/statuses.js'
 
-/** The stages of an interview (sheet «Собеседования», column «Этап»). */
+/** The stages of an interview. */
 export const interviewStages = [
     'hr',
     'tech',
@@ -38,10 +38,7 @@ export const techStages: readonly InterviewStage[] = [
     'test_task',
 ]
 
-/**
- * What an employer asked for by mail (sheet «Почта: тесты и интервью»,
- * column «Тип», plus the kinds the column's text names).
- */
+/** What an employer asked for by mail. */
 export const taskKinds = [
     'live_process',
     'test',
@@ -60,41 +57,3 @@ export const taskStatuses = [
     'skipped',
 ] as const
 export type TaskStatus = (typeof taskStatuses)[number]
-
-/** The sheets' words, lowercased. */
-export const sheetStages: Record<string, InterviewStage> = {
-    'hr-скрин': 'hr',
-    hr: 'hr',
-    тех: 'tech',
-    техсобес: 'tech',
-    лайвкодинг: 'live_coding',
-    тестовое: 'test_task',
-    финал: 'final',
-    оффер: 'offer',
-}
-
-export const sheetResults: Record<string, InterviewResult> = {
-    'жду ответа': 'waiting',
-    прошёл: 'passed',
-    прошел: 'passed',
-    отказ: 'rejected',
-    пропали: 'ghosted',
-    отменено: 'cancelled',
-}
-
-export const sheetTaskKinds: Record<string, TaskKind> = {
-    'живой процесс': 'live_process',
-    тест: 'test',
-    'ai-интервью': 'ai_interview',
-    видеоинтервью: 'video_interview',
-    видеоскрининг: 'video_interview',
-    анкета: 'form',
-    'домашнее задание': 'homework',
-    осторожно: 'caution',
-}
-
-export const sheetTaskStatuses: Record<string, TaskStatus> = {
-    'не начато': 'todo',
-    сделано: 'done',
-    пропущено: 'skipped',
-}
