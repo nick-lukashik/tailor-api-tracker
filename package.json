@@ -23,6 +23,7 @@
         "test:unit": "vitest run --project unit",
         "test:int": "vitest run --project integration",
         "verify": "pnpm lint && pnpm typecheck && pnpm build && pnpm test",
+        "openapi:write": "pnpm build && node dist/openapi/write.js",
         "db:generate": "drizzle-kit generate",
         "db:migrate": "pnpm build && node --env-file-if-exists=.env dist/db/migrate.js",
         "infra:up": "docker compose up -d --wait",

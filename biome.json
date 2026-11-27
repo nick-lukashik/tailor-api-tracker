@@ -1,7 +1,7 @@
 {
     "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
     "files": {
-        "includes": ["**", "!dist", "!coverage", "!drizzle/meta"]
+        "includes": ["**", "!dist", "!coverage", "!drizzle/meta", "!openapi.json"]
     },
     "formatter": {
         "enabled": true,

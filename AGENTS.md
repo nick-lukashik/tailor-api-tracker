@@ -12,6 +12,7 @@
 - `pnpm db:generate --name <what_it_changes>`: an SQL migration from `src/db/schema.ts`; read the generated SQL.
 - `pnpm messaging:replay-dlq <queue> [--limit N]`: dead letters back to their queue.
 - `pnpm format`: Biome with fixes.
+- `pnpm openapi:write`: the OpenAPI document into `openapi.json` at the root, without Postgres or RabbitMQ. It is committed: consumers (the gateway) copy it with `pnpm contracts:pull`; a unit test fails while it differs from the code. Run it after any change to a route or schema.
 
 ## Structure
 

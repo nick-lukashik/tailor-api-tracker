@@ -55,6 +55,8 @@ What the spreadsheet did besides the queue (`src/agenda/`):
 
 ## API
 
+The whole contract is `openapi.json` at the root (`pnpm openapi:write`; a unit test keeps it current), the same document `/openapi.json` serves.
+
 Every route needs the `tailor` role. The web reaches them through `tailor-api-gateway` (`/api/v1/pool`).
 
 | Method and path                                                                                                                                                                   | Response                                                                                                                                                                                                                                                            |
