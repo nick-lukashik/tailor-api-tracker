@@ -15,6 +15,13 @@
       "when": 1795613228870,
       "tag": "0001_agenda",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795798571577,
+      "tag": "0002_settings_without_limits",
+      "breakpoints": true
     }
   ]
 }

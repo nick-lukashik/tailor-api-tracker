@@ -8,8 +8,8 @@ import type {
     FunnelRecordRow,
     NewInterview,
     NewTask,
-    SettingsRow,
     SnapshotRow,
+    StoredSettings,
     Tx,
 } from '../db/types.js'
 import { PoolRepository } from '../pool/pool.repository.js'
@@ -34,30 +34,20 @@ import { type FunnelRecord, firstDays, funnel, type Goals } from './funnel.js'
 import { type InterviewResult, type InterviewStage, statusOfStage } from './kinds.js'
 import { toInterview, toTask } from './records.schemas.js'
 import { applyToday } from './today.js'
-import { addDays, dayOf, interviewTimes, isWeekend, timeOf } from './zoned.js'
+import { addDays, dayOf, interviewTimes, timeOf } from './zoned.js'
 
 const DAY_MS = 86_400_000
 
-/**
- * The defaults are the owner's rules (sheet «Режим и правила», «Воронка»):
- * goals 8 % / 50 % / 50 %, group C at most 2 a day, D not now, 6–10 on a
- * weekend day, "no answer?" after 10 days.
- */
+/** The defaults are the owner's rules: goals 8 % / 50 % / 50 %, "no answer?" after 10 days. No daily limits (D-158). */
 export const DEFAULT_SETTINGS = {
     timeZone: 'UTC',
     followUpDays: 10,
     goalAppliedToHr: 0.08,
     goalHrToTech: 0.5,
     goalTechPassed: 0.5,
-    dailyLimits: {
-        C: 2,
-        D: 0,
-    },
-    weekdayTotal: null,
-    weekendTotal: 10,
-} satisfies Omit<SettingsRow, 'userId' | 'revision' | 'updatedAt'>
+} satisfies Omit<StoredSettings, 'userId' | 'revision'>
 
-const toSettings = (row: Omit<SettingsRow, 'userId' | 'updatedAt'>): Settings => ({
+const toSettings = (row: Omit<StoredSettings, 'userId'>): Settings => ({
     timeZone: row.timeZone,
     followUpDays: row.followUpDays,
     goals: {
@@ -65,13 +55,10 @@ const toSettings = (row: Omit<SettingsRow, 'userId' | 'updatedAt'>): Settings =>
         hrToTech: row.goalHrToTech,
         techPassed: row.goalTechPassed,
     },
-    dailyLimits: row.dailyLimits,
-    weekdayTotal: row.weekdayTotal,
-    weekendTotal: row.weekendTotal,
     revision: row.revision,
 })
 
-const goalsOf = (row: Omit<SettingsRow, 'userId' | 'updatedAt'>): Goals => ({
+const goalsOf = (row: Omit<StoredSettings, 'userId'>): Goals => ({
     appliedToHr: row.goalAppliedToHr,
     hrToTech: row.goalHrToTech,
     techPassed: row.goalTechPassed,
@@ -138,7 +125,7 @@ export class AgendaService {
                 userId,
                 ...DEFAULT_SETTINGS,
                 revision: 0,
-            } as Omit<SettingsRow, 'updatedAt'>)
+            } as StoredSettings)
         )
     }
 
@@ -156,9 +143,6 @@ export class AgendaService {
                 goalAppliedToHr: patch.goals?.appliedToHr ?? current.goalAppliedToHr,
                 goalHrToTech: patch.goals?.hrToTech ?? current.goalHrToTech,
                 goalTechPassed: patch.goals?.techPassed ?? current.goalTechPassed,
-                dailyLimits: patch.dailyLimits ?? current.dailyLimits,
-                weekdayTotal: patch.weekdayTotal === undefined ? current.weekdayTotal : patch.weekdayTotal,
-                weekendTotal: patch.weekendTotal === undefined ? current.weekendTotal : patch.weekendTotal,
             })
         })
         return toSettings(saved)
@@ -450,20 +434,8 @@ export class AgendaService {
                 priority: item.application.priority,
                 fit: (item.application.match?.fit ?? null) as Fit | null,
             })),
-            appliedToday,
-            {
-                perGroup: settings.dailyLimits,
-                total: isWeekend(today) ? settings.weekendTotal : settings.weekdayTotal,
-            },
-            applied.length,
         )
         const shown = plan.items.slice(0, query.limit)
-        const left = Object.fromEntries(
-            groups.map(group => [
-                group,
-                plan.left[group] ?? null,
-            ]),
-        ) as Record<Group, number | null>
         const live = interviews.filter(item => item.row.result !== 'cancelled')
         return {
             day: today,
@@ -479,9 +451,6 @@ export class AgendaService {
                 }),
                 appliedToday,
                 appliedTodayTotal: applied.length,
-                left,
-                dayLeft: plan.dayLeft,
-                overLimit: plan.overLimit,
                 more: plan.items.length - shown.length,
                 untriaged: plan.untriaged,
             },

@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ALTER COLUMN "daily_limits" SET DEFAULT '{}'::jsonb;

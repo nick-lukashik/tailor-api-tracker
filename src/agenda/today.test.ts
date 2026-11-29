@@ -53,69 +53,17 @@ describe('what to apply to today', () => {
         },
     ]
 
-    it('orders by group, priority and fit, and keeps each group to its limit', () => {
-        const result = applyToday(
-            candidates,
-            {
-                C: 1,
-            },
-            {
-                perGroup: {
-                    C: 2,
-                    D: 0,
-                },
-                total: null,
-            },
-        )
+    it('orders by group, priority and fit, every group in, and leaves the untriaged out', () => {
+        const result = applyToday(candidates)
         expect(result.items.map(item => item.id)).toEqual([
             '04',
             '03',
             '02',
             '01',
+            '05',
+            '06',
+            '07',
         ])
-        expect(result.left).toEqual({
-            A: null,
-            B: null,
-            C: 1,
-            D: 0,
-        })
-        expect(result.overLimit).toBe(3)
         expect(result.untriaged).toBe(1)
-    })
-
-    it('stops at the day total, counting what was sent today', () => {
-        const result = applyToday(
-            candidates,
-            {
-                A: 8,
-            },
-            {
-                perGroup: {},
-                total: 10,
-            },
-        )
-        expect(result.items.map(item => item.id)).toEqual([
-            '04',
-            '03',
-        ])
-        expect(result.dayLeft).toBe(2)
-    })
-
-    it('counts toward the day total what was sent today with no group', () => {
-        const result = applyToday(
-            candidates,
-            {
-                A: 8,
-            },
-            {
-                perGroup: {},
-                total: 10,
-            },
-            9,
-        )
-        expect(result.items.map(item => item.id)).toEqual([
-            '04',
-        ])
-        expect(result.dayLeft).toBe(1)
     })
 })

@@ -73,7 +73,7 @@ export class AgendaController {
     @ApiOperation({
         summary: 'The day: what to apply to, what to follow up, interviews today and tomorrow, open tasks',
         description:
-            'Applications to apply to in the owner’s triage order (group, then priority, then fit), each group up to its daily limit after today’s applications. "No answer?" is never set by Tailor: it is a list to look at.',
+            'Applications to apply to in the owner’s triage order (group, then priority, then fit), every group, with no daily limit. "No answer?" is never set by Tailor: it is a list to look at.',
     })
     @ApiOkResponse({
         standardSchema: todaySchema,
@@ -156,7 +156,7 @@ export class AgendaController {
 
     @Get('settings')
     @ApiOperation({
-        summary: 'The person’s settings: zone, "no answer?" days, goals, daily limits (defaults if never set)',
+        summary: 'The person’s settings: zone, "no answer?" days, goals (defaults if never set)',
     })
     @ApiOkResponse({
         standardSchema: settingsSchema,
