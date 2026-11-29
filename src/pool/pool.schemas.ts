@@ -134,6 +134,17 @@ export const sorts = [
 ] as const
 
 export const applicationListQuerySchema = z.object({
+    /** Only these applications (comma-separated ids, at most 200). */
+    ids: z
+        .string()
+        .transform(value =>
+            value
+                .split(',')
+                .map(part => part.trim())
+                .filter(Boolean),
+        )
+        .pipe(z.array(z.uuid()).min(1).max(200))
+        .optional(),
     /** One status or several, comma-separated. */
     status: csv(statuses).optional(),
     /** One group or several; `none` for applications without one. */
