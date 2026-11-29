@@ -1,6 +1,6 @@
 # Local dependencies: pnpm infra:up | infra:down | infra:reset (drops data).
 # Credentials are local-only placeholders; real ones come from the environment.
-name: nest-starter
+name: tailor-api-tracker
 
 services:
     postgres:
@@ -18,5 +18,20 @@ services:
             timeout: 3s
             retries: 20
 
+    rabbitmq:
+        image: rabbitmq:4.4.0-management-alpine
+        environment:
+            RABBITMQ_DEFAULT_USER: app
+            RABBITMQ_DEFAULT_PASS: app
+        ports: ["5672:5672", "15672:15672"]
+        volumes:
+            - rabbitmq:/var/lib/rabbitmq
+        healthcheck:
+            test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+            interval: 10s
+            timeout: 10s
+            retries: 20
+
 volumes:
     postgres:
+    rabbitmq:

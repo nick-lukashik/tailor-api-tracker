@@ -6,4 +6,14 @@ import type * as schema from './schema.js'
 export type Db = NodePgDatabase<typeof schema>
 export type Tx = TxOf<Db>
 
-export type NoteRow = typeof schema.notes.$inferSelect
+export type ApplicationRow = typeof schema.applications.$inferSelect
+export type NewApplication = typeof schema.applications.$inferInsert
+export type ApplicationEventRow = typeof schema.applicationEvents.$inferSelect
+export type SnapshotRow = typeof schema.vacancySnapshots.$inferSelect
+export type NewSnapshot = typeof schema.vacancySnapshots.$inferInsert
+export type InterviewRow = typeof schema.interviews.$inferSelect
+export type NewInterview = typeof schema.interviews.$inferInsert
+export type TaskRow = typeof schema.tasks.$inferSelect
+export type NewTask = typeof schema.tasks.$inferInsert
+export type FunnelRecordRow = typeof schema.funnelRecords.$inferSelect
+export type SettingsRow = typeof schema.settings.$inferSelect

@@ -111,3 +111,46 @@ describe('renderError', () => {
         })
     })
 })
+
+describe('renderError: what an AppError adds', () => {
+    it('adds extra fields next to the contract ones, never over them', () => {
+        const error = new AppError('CONFLICT', 'The profile is at version 5, not 4', undefined, {
+            extra: {
+                currentVersion: 5,
+                code: 'OTHER',
+            },
+        })
+        expect(renderError(error)).toEqual({
+            status: 409,
+            code: 'CONFLICT',
+            message: 'The profile is at version 5, not 4',
+            currentVersion: 5,
+        })
+    })
+
+    it('carries the seconds of retry-after', () => {
+        const error = new AppError('UNAVAILABLE', 'Busy', undefined, {
+            retryAfterSec: 5,
+        })
+        expect(renderError(error)).toEqual({
+            status: 503,
+            code: 'UNAVAILABLE',
+            message: 'Busy',
+            retryAfterSec: 5,
+        })
+    })
+
+    it('maps 401, 403 and 503 of a guard to their codes', () => {
+        expect(renderError(new HttpException('Access token required', 401))).toMatchObject({
+            code: 'UNAUTHORIZED',
+        })
+        expect(renderError(new HttpException('Missing permission', 403))).toMatchObject({
+            code: 'FORBIDDEN',
+        })
+        expect(renderError(new HttpException('Identity keys unavailable, retry later', 503))).toEqual({
+            status: 503,
+            code: 'UNAVAILABLE',
+            message: 'Identity keys unavailable, retry later',
+        })
+    })
+})

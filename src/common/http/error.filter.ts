@@ -5,6 +5,8 @@ import { AppError, type ErrorBody, type ErrorCode, errorStatus } from './app-err
 
 type Rendered = Omit<ErrorBody, 'requestId'> & {
     status: number
+    /** Seconds for the `retry-after` header. */
+    retryAfterSec?: number
 }
 
 /**
@@ -20,6 +22,8 @@ function parserError(exception: unknown) {
 }
 
 const codeOf = (status: number): ErrorCode => {
+    if (status === HttpStatus.UNAUTHORIZED) return 'UNAUTHORIZED'
+    if (status === HttpStatus.FORBIDDEN) return 'FORBIDDEN'
     if (status === HttpStatus.NOT_FOUND) return 'NOT_FOUND'
     if (status === HttpStatus.PAYLOAD_TOO_LARGE) return 'PAYLOAD_TOO_LARGE'
     return status >= 500 ? 'INTERNAL' : 'VALIDATION_FAILED'
@@ -36,6 +40,8 @@ const DATABASE_MESSAGES: Record<DatabaseFailure, string> = {
 export function renderError(exception: unknown): Rendered {
     if (exception instanceof AppError) {
         return {
+            // First, so an extra field never replaces a contract one.
+            ...exception.extra,
             status: exception.status,
             code: exception.code,
             message: exception.message,
@@ -44,6 +50,11 @@ export function renderError(exception: unknown): Rendered {
                       details: exception.details,
                   }
                 : {}),
+            ...(exception.retryAfterSec === undefined
+                ? {}
+                : {
+                      retryAfterSec: exception.retryAfterSec,
+                  }),
         }
     }
     const status = exception instanceof HttpException ? exception.getStatus() : parserError(exception)
@@ -68,6 +79,14 @@ export function renderError(exception: unknown): Rendered {
             status,
             code: codeOf(status),
             message,
+        }
+    }
+    // E.g. the identity keys are unreachable (AccessTokenGuard): safe to retry.
+    if (status === HttpStatus.SERVICE_UNAVAILABLE) {
+        return {
+            status,
+            code: 'UNAVAILABLE',
+            message: exception instanceof Error && exception.message ? exception.message : 'Service unavailable',
         }
     }
     const failure = databaseFailure(exception)
@@ -111,7 +130,8 @@ export class ErrorFilter implements ExceptionFilter {
             return
         }
 
-        const { status, ...rest } = renderError(exception)
+        const { status, retryAfterSec, ...rest } = renderError(exception)
+        if (retryAfterSec !== undefined) response.setHeader('retry-after', String(Math.ceil(retryAfterSec)))
         const failure = status === errorStatus.UNAVAILABLE ? databaseFailure(exception) : undefined
         if (failure) {
             this.onDatabaseFailure?.(failure)
