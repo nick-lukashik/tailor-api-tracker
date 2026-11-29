@@ -97,7 +97,7 @@ export const applications = pgTable(
         /** 1 is the most urgent. */
         priority: integer('priority'),
         notes: text('notes').notNull().default(''),
-        /** Which CV version to send (`with_ai_only`, `without_ai_only`), when the person chose one. */
+        /** Unused since there is no AI split of CVs (D-161); to be dropped by a later migration. */
         cvVariant: text('cv_variant'),
         /** An import's key of the row (`queue:86`): the same row imported again changes this application. */
         externalRef: text('external_ref'),
@@ -140,7 +140,7 @@ export const applicationEvents = pgTable(
             .references(() => applications.id, {
                 onDelete: 'cascade',
             }),
-        /** `created`, `status`, `group`, `priority`, `notes`, `cv`, `linked`, `same_as`, `imported`, `match`, `follow_up`. */
+        /** `created`, `status`, `group`, `priority`, `notes`, `linked`, `same_as`, `imported`, `match`, `follow_up`. */
         kind: text('kind').notNull(),
         from: text('from'),
         to: text('to'),

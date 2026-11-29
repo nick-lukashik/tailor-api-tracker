@@ -31,7 +31,6 @@ import type {
     ApplicationListQuery,
     AppliedBeforeQuery,
     CreateApplication,
-    cvVariants,
     importOutcomes,
     QueueImport,
     QueueRow,
@@ -83,7 +82,6 @@ export const toApplication = (row: ApplicationRow, vacancy: SnapshotRow | null):
     group: row.group as Group | null,
     priority: row.priority,
     notes: row.notes,
-    cvVariant: row.cvVariant as (typeof cvVariants)[number] | null,
     externalRef: row.externalRef,
     sameAs: row.sameAs,
     vacancy: vacancy
@@ -135,13 +133,6 @@ export function fromQueueRow(row: QueueRow) {
         && priorityNumber <= 100
             ? priorityNumber
             : null
-    // «Резюме» names the CV by its AI-only part: «С …» (with it) or «Без …» (without it).
-    const cv = typeof row.cv === 'string' ? row.cv.trim().toLowerCase() : ''
-    const cvVariant: (typeof cvVariants)[number] | null = /^без\s/.test(cv)
-        ? 'without_ai_only'
-        : /^с\s/.test(cv)
-          ? 'with_ai_only'
-          : null
     const notes = [
         row.notes?.trim(),
         statusText && !queueStatuses[statusText.toLowerCase()] ? `Status in the sheet: ${statusText}` : undefined,
@@ -156,7 +147,6 @@ export function fromQueueRow(row: QueueRow) {
         group,
         priority,
         notes,
-        cvVariant,
         columns: {
             number: row.number,
             vacancy: row.vacancy ?? null,
@@ -257,7 +247,6 @@ export class PoolService {
                 group: input.group,
                 priority: input.priority,
                 notes: input.notes,
-                cvVariant: input.cvVariant,
             })
             await this.repository.addEvents(tx, [
                 {
@@ -287,7 +276,7 @@ export class PoolService {
                 })
             const values: Partial<NewApplication> = {}
             const events: NewEvent[] = []
-            const change = <K extends 'status' | 'group' | 'priority' | 'notes' | 'cvVariant'>(
+            const change = <K extends 'status' | 'group' | 'priority' | 'notes'>(
                 key: K,
                 kind: string,
                 show: (value: ApplicationRow[K]) => string | null = value => (value === null ? null : String(value)),
@@ -308,7 +297,6 @@ export class PoolService {
             change('priority', 'priority')
             // The notes' text is in the application; the history says only that they changed.
             change('notes', 'notes', () => null)
-            change('cvVariant', 'cv')
             if (events.length === 0) return current
             if (values.status) {
                 values.statusChangedAt = new Date()
@@ -456,7 +444,6 @@ export class PoolService {
                     group: mapped.group,
                     priority: mapped.priority,
                     notes: mapped.notes,
-                    cvVariant: mapped.cvVariant,
                     externalRef: mapped.ref,
                     imported,
                 })

@@ -2,12 +2,6 @@ import { z } from 'zod'
 import { interviewSchema, taskSchema } from '../agenda/records.schemas.js'
 import { fits, groups, statuses } from './statuses.js'
 
-/** Which CV to send: the base CV with its AI-only parts or without them (D-137). */
-export const cvVariants = [
-    'with_ai_only',
-    'without_ai_only',
-] as const
-
 const csv = <
     T extends readonly [
         string,
@@ -78,7 +72,6 @@ export const applicationSchema = z
         group: z.enum(groups).nullable(),
         priority: z.int().nullable(),
         notes: z.string(),
-        cvVariant: z.enum(cvVariants).nullable(),
         externalRef: z.string().nullable(),
         /** The application this one turned out to be (an imported row of a vacancy the person already has). */
         sameAs: z.uuid().nullable(),
@@ -115,7 +108,7 @@ export type Application = z.output<typeof applicationSchema>
 export const applicationEventSchema = z
     .object({
         id: z.uuid(),
-        /** `created`, `status`, `group`, `priority`, `notes`, `cv`, `linked`, `same_as`, `imported`, `match`, `follow_up` (`to`: what was sent). */
+        /** `created`, `status`, `group`, `priority`, `notes`, `linked`, `same_as`, `imported`, `match`, `follow_up` (`to`: what was sent); `cv` in old rows. */
         kind: z.string(),
         from: z.string().nullable(),
         to: z.string().nullable(),
@@ -198,7 +191,6 @@ export const createApplicationSchema = z
         group: z.enum(groups).nullable().default(null),
         priority: z.int().min(1).max(100).nullable().default(null),
         notes: notes.default(''),
-        cvVariant: z.enum(cvVariants).nullable().default(null),
     })
     .meta({
         id: 'CreateApplication',
@@ -213,7 +205,6 @@ export const updateApplicationSchema = z
         group: z.enum(groups).nullable().optional(),
         priority: z.int().min(1).max(100).nullable().optional(),
         notes: notes.optional(),
-        cvVariant: z.enum(cvVariants).nullable().optional(),
     })
     .refine(value => Object.keys(value).some(key => key !== 'baseRevision'), {
         error: 'Nothing to change',

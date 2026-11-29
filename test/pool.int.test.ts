@@ -251,7 +251,6 @@ describe('the pool', () => {
             status: 'applied',
             group: 'A',
             priority: 1,
-            cvVariant: 'with_ai_only',
             notes: 'The stack matches.',
             externalRef: 'queue:86',
             imported: {
@@ -300,7 +299,6 @@ describe('the pool', () => {
         })
         expect(linked).toMatchObject({
             vacancyId: parsed.id,
-            cvVariant: 'without_ai_only',
             vacancy: {
                 company: 'Waiting Co',
             },
