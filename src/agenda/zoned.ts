@@ -84,3 +84,39 @@ export function timeOf(instant: Date, zone: string): string {
     const p = parts(instant, zone)
     return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`
 }
+
+const validTime = (time: string | null | undefined): time is string => {
+    const match = time ? /^(\d{1,2}):(\d{2})$/.exec(time) : null
+    return Boolean(match && Number(match[1]) < 24 && Number(match[2]) < 60)
+}
+
+/** When an interview on `on` starts and ends in `zone`; an end before the start is on the next day. */
+export function interviewTimes(
+    on: string,
+    zone: string,
+    given: {
+        time?: string | null
+        endTime?: string | null
+    },
+): {
+    startsAt: Date | null
+    endsAt: Date | null
+} {
+    if (!validTime(given.time))
+        return {
+            startsAt: null,
+            endsAt: null,
+        }
+    const startsAt = instantOf(on, given.time, zone)
+    if (!validTime(given.endTime))
+        return {
+            startsAt,
+            endsAt: null,
+        }
+    let endsAt = instantOf(on, given.endTime, zone)
+    if (endsAt <= startsAt) endsAt = instantOf(addDays(on, 1), given.endTime, zone)
+    return {
+        startsAt,
+        endsAt,
+    }
+}

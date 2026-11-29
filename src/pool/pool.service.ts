@@ -31,12 +31,9 @@ import type {
     ApplicationListQuery,
     AppliedBeforeQuery,
     CreateApplication,
-    importOutcomes,
-    QueueImport,
-    QueueRow,
     UpdateApplication,
 } from './pool.schemas.js'
-import { appliedStatuses, type Group, groups, movesOn, queueStatuses, type Status } from './statuses.js'
+import { appliedStatuses, type Group, movesOn, type Status } from './statuses.js'
 
 type Payload<
     E extends {
@@ -102,7 +99,6 @@ export const toApplication = (row: ApplicationRow, vacancy: SnapshotRow | null):
           }
         : null,
     match: row.match ?? null,
-    imported: row.imported ?? null,
     revision: row.revision,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -119,51 +115,6 @@ const toEvent = (row: ApplicationEventRow) => ({
     cause: row.cause,
     at: row.at.toISOString(),
 })
-
-/** The queue sheet's row in this service's terms. */
-export function fromQueueRow(row: QueueRow) {
-    const statusText = (row.status ?? '').trim()
-    const status = queueStatuses[statusText.toLowerCase()] ?? 'new'
-    const group = (groups as readonly string[]).includes((row.group ?? '').trim()) ? (row.group?.trim() as Group) : null
-    const priorityNumber = typeof row.priority === 'string' ? Number.parseInt(row.priority, 10) : row.priority
-    const priority =
-        typeof priorityNumber === 'number'
-        && Number.isInteger(priorityNumber)
-        && priorityNumber >= 1
-        && priorityNumber <= 100
-            ? priorityNumber
-            : null
-    const notes = [
-        row.notes?.trim(),
-        statusText && !queueStatuses[statusText.toLowerCase()] ? `Status in the sheet: ${statusText}` : undefined,
-        row.group && !group ? `Group in the sheet: ${row.group}` : undefined,
-    ]
-        .filter(Boolean)
-        .join('\n')
-    return {
-        ref: `queue:${row.number}`,
-        label: row.vacancy?.trim() || null,
-        status,
-        group,
-        priority,
-        notes,
-        columns: {
-            number: row.number,
-            vacancy: row.vacancy ?? null,
-            url: row.url ?? null,
-            cv: row.cv ?? null,
-            check: row.check ?? null,
-            status: row.status ?? null,
-            group: row.group ?? null,
-            baseCv: row.baseCv ?? null,
-            missing: row.missing ?? null,
-            textNeeded: row.textNeeded ?? null,
-            intakeError: row.intakeError ?? null,
-        },
-    }
-}
-
-type Outcome = (typeof importOutcomes)[number]
 
 /**
  * The person's pool: applications, their statuses and history, the copies of
@@ -228,25 +179,50 @@ export class PoolService {
         }
     }
 
-    async create(userId: string, input: CreateApplication): Promise<Application> {
-        const snapshot = await this.snapshotFor(input.vacancyId)
+    async create(userId: string, input: CreateApplication, now = new Date()): Promise<Application> {
+        const at = input.statusAt ? new Date(input.statusAt) : now
+        if (at.getTime() > now.getTime() + 60_000)
+            throw new AppError('VALIDATION_FAILED', 'Request validation failed', [
+                {
+                    path: 'statusAt',
+                    message: 'not in the future',
+                },
+            ])
+        const snapshot = input.vacancyId ? await this.snapshotFor(input.vacancyId) : undefined
         const row = await this.db.transaction(async tx => {
-            await this.repository.lockKey(tx, `pool:${userId}:${input.vacancyId}`)
-            const existing = await this.repository.byVacancy(tx, userId, input.vacancyId)
-            if (existing)
-                throw new AppError('CONFLICT', 'This vacancy is already in the pool', undefined, {
-                    extra: {
-                        applicationId: existing.id,
-                    },
-                })
-            await this.repository.putSnapshot(tx, snapshot)
+            if (input.externalRef) {
+                await this.repository.lockKey(tx, `pool:${userId}:ref:${input.externalRef}`)
+                const taken = await this.repository.byRef(tx, userId, input.externalRef)
+                if (taken)
+                    throw new AppError('CONFLICT', 'An application with this externalRef is in the pool', undefined, {
+                        extra: {
+                            applicationId: taken.id,
+                        },
+                    })
+            }
+            if (snapshot) {
+                await this.repository.lockKey(tx, `pool:${userId}:${snapshot.vacancyId}`)
+                const existing = await this.repository.byVacancy(tx, userId, snapshot.vacancyId)
+                if (existing)
+                    throw new AppError('CONFLICT', 'This vacancy is already in the pool', undefined, {
+                        extra: {
+                            applicationId: existing.id,
+                        },
+                    })
+                await this.repository.putSnapshot(tx, snapshot)
+            }
             const created = await this.repository.insert(tx, {
                 userId,
-                vacancyId: input.vacancyId,
+                vacancyId: snapshot?.vacancyId ?? null,
+                rawId: input.rawId ?? null,
+                label: input.label ?? null,
+                externalRef: input.externalRef ?? null,
                 status: input.status,
                 group: input.group,
                 priority: input.priority,
                 notes: input.notes,
+                statusChangedAt: at,
+                activityAt: at,
             })
             await this.repository.addEvents(tx, [
                 {
@@ -254,9 +230,11 @@ export class PoolService {
                     kind: 'created',
                     to: created.status,
                     by: userId,
+                    cause: input.countInFunnel ? null : 'entered',
+                    at,
                 },
             ])
-            await this.announceCreated(tx, created, 'person')
+            await this.announceCreated(tx, created)
             return created
         })
         this.relay.kick()
@@ -387,109 +365,14 @@ export class PoolService {
         return toApplication(found.application, found.vacancy)
     }
 
-    /**
-     * Rows of the owner's queue sheet, after the gateway sent their links to
-     * intake. A row is one application, found again by its number: a second
-     * import refreshes the sheet's columns and links what became a vacancy,
-     * and leaves status, group, priority and notes to the person.
-     */
-    async importQueue(userId: string, input: QueueImport) {
-        const items: {
-            ref: string
-            applicationId: string
-            created: boolean
-            outcome: Outcome
-        }[] = []
-        for (const row of input.rows) {
-            const vacancy = row.vacancyId ? await this.snapshotFor(row.vacancyId).catch(() => undefined) : undefined
-            items.push(await this.importRow(userId, input.source, row, vacancy))
-        }
-        this.relay.kick()
-        const outcomes: Record<Outcome, number> = {
-            linked: 0,
-            waiting: 0,
-            same_as: 0,
-            no_vacancy: 0,
-        }
-        for (const item of items) outcomes[item.outcome] += 1
-        return {
-            created: items.filter(item => item.created).length,
-            updated: items.filter(item => !item.created).length,
-            outcomes,
-            items,
-        }
-    }
-
-    private async importRow(userId: string, source: string, row: QueueRow, vacancy: NewSnapshot | undefined) {
-        const mapped = fromQueueRow(row)
-        return this.db.transaction(async tx => {
-            await this.repository.lockKey(tx, `pool:${userId}:${mapped.ref}`)
-            if (vacancy) {
-                await this.repository.lockKey(tx, `pool:${userId}:${vacancy.vacancyId}`)
-                await this.repository.putSnapshot(tx, vacancy)
-            }
-            const imported = {
-                source,
-                ref: mapped.ref,
-                columns: mapped.columns,
-            }
-            let application = await this.repository.byRef(tx, userId, mapped.ref)
-            const created = !application
-            if (!application) {
-                application = await this.repository.insert(tx, {
-                    userId,
-                    rawId: row.rawId ?? null,
-                    label: mapped.label,
-                    status: mapped.status,
-                    group: mapped.group,
-                    priority: mapped.priority,
-                    notes: mapped.notes,
-                    externalRef: mapped.ref,
-                    imported,
-                })
-                await this.repository.addEvents(tx, [
-                    {
-                        applicationId: application.id,
-                        kind: 'imported',
-                        to: application.status,
-                        by: userId,
-                    },
-                ])
-            } else {
-                application = await this.repository.update(tx, application.id, {
-                    imported,
-                    label: mapped.label,
-                    ...(application.vacancyId === null && application.sameAs === null && row.rawId
-                        ? {
-                              rawId: row.rawId,
-                          }
-                        : {}),
-                })
-            }
-            let outcome: Outcome
-            if (application.sameAs) outcome = 'same_as'
-            else if (application.vacancyId) outcome = 'linked'
-            else if (vacancy) {
-                const linked = await this.link(tx, application, vacancy.vacancyId, 'import')
-                outcome = linked.sameAs ? 'same_as' : 'linked'
-            } else outcome = application.rawId ? 'waiting' : 'no_vacancy'
-            return {
-                ref: mapped.ref,
-                applicationId: application.id,
-                created,
-                outcome,
-            }
-        })
-    }
-
-    /** `catalog.vacancy.upserted.v1`: the copy, and the imported links of that raw item become applications of it. */
+    /** `catalog.vacancy.upserted.v1`: the copy, and the applications waiting for that raw item get the vacancy. */
     async onUpserted(tx: Tx, payload: Payload<typeof vacancyUpsertedV1>): Promise<number> {
         await this.repository.putSnapshot(tx, snapshotOf(payload.vacancy))
         if (!payload.rawId) return 0
         const waiting = await this.repository.waitingFor(tx, payload.rawId)
         for (const application of waiting) {
             await this.repository.lockKey(tx, `pool:${application.userId}:${payload.vacancyId}`)
-            await this.link(tx, application, payload.vacancyId, 'import')
+            await this.link(tx, application, payload.vacancyId)
         }
         return waiting.length
     }
@@ -531,7 +414,7 @@ export class PoolService {
     }
 
     /** The application gets the vacancy, or points at the person's application that has it already. */
-    private async link(tx: Tx, application: ApplicationRow, vacancyId: string, origin: 'person' | 'import') {
+    private async link(tx: Tx, application: ApplicationRow, vacancyId: string) {
         const owner = await this.repository.byVacancy(tx, application.userId, vacancyId)
         if (owner && owner.id !== application.id) {
             const same = await this.repository.update(tx, application.id, {
@@ -556,11 +439,11 @@ export class PoolService {
                 to: vacancyId,
             },
         ])
-        await this.announceCreated(tx, linked, origin)
+        await this.announceCreated(tx, linked)
         return linked
     }
 
-    private async announceCreated(tx: Tx, application: ApplicationRow, origin: 'person' | 'import') {
+    private async announceCreated(tx: Tx, application: ApplicationRow) {
         if (!application.vacancyId) return
         await enqueueEvent(
             tx,
@@ -573,7 +456,7 @@ export class PoolService {
                     status: application.status as Status,
                     group: application.group as Group | null,
                     priority: application.priority,
-                    origin,
+                    origin: 'person',
                 },
             }),
         )

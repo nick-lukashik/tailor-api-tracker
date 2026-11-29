@@ -114,6 +114,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
                 post: (path: string) => http().post(path).set('authorization', authorization),
                 put: (path: string) => http().put(path).set('authorization', authorization),
                 patch: (path: string) => http().patch(path).set('authorization', authorization),
+                delete: (path: string) => http().delete(path).set('authorization', authorization),
             }
         },
         /** Sum of a metric's series that carry `labels` (0 when none). */

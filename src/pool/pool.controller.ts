@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common'
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common'
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
 import type { AccessClaims } from '@nick-lukashik/auth'
 import { Caller } from '@nick-lukashik/auth/nest'
@@ -16,9 +16,6 @@ import {
     appliedBeforeSchema,
     type CreateApplication,
     createApplicationSchema,
-    type QueueImport,
-    queueImportResultSchema,
-    queueImportSchema,
     type UpdateApplication,
     updateApplicationSchema,
 } from './pool.schemas.js'
@@ -58,8 +55,9 @@ export class PoolController {
 
     @Post()
     @ApiOperation({
-        summary: 'Adds a vacancy of the base to the pool',
-        description: '409 with `applicationId` when the vacancy is in the pool already.',
+        summary: 'Adds an application: to a vacancy of the base, to a link being read (`rawId`), or by its name only',
+        description:
+            'With `rawId` and no vacancy the application gets its vacancy when the catalog has that raw item. 409 with `applicationId` when the vacancy, or the `externalRef`, is in the pool already. `statusAt` and `countInFunnel: false` enter an application afterwards (a past status, weeks recorded by hand).',
     })
     @ApiCreatedResponse({
         standardSchema: applicationSchema,
@@ -92,27 +90,6 @@ export class PoolController {
         query: AppliedBeforeQuery,
     ) {
         return this.pool.appliedBefore(caller.userId, query)
-    }
-
-    @Post('imports/queue')
-    @HttpCode(HttpStatus.OK)
-    @ApiOperation({
-        summary: 'Rows of the owner’s queue sheet into the pool',
-        description:
-            'One application per row number. A second import refreshes the sheet’s columns and links what became a vacancy; status, group, priority and notes are the person’s after the first.',
-    })
-    @ApiOkResponse({
-        standardSchema: queueImportResultSchema,
-    })
-    @ApiErrors(400, 401, 403, 413)
-    importQueue(
-        @Caller() caller: AccessClaims,
-        @Body({
-            schema: queueImportSchema,
-        })
-        body: QueueImport,
-    ) {
-        return this.pool.importQueue(caller.userId, body)
     }
 
     @Get(':id')

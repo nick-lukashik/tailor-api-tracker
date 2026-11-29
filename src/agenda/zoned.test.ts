@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dayOf, instantOf, isTimeZone, startOfDay, weekday, weekStart } from './zoned.js'
+import { addDays, dayOf, instantOf, interviewTimes, isTimeZone, startOfDay, weekday, weekStart } from './zoned.js'
 
 describe('zoned days', () => {
     it('finds the day of an instant in a zone', () => {
@@ -25,5 +25,24 @@ describe('zoned days', () => {
     it('knows a zone from a typo', () => {
         expect(isTimeZone('Asia/Tbilisi')).toBe(true)
         expect(isTimeZone('Asia/Tbilis')).toBe(false)
+    })
+
+    it('places an interview in its zone, an end past midnight on the next day', () => {
+        const times = interviewTimes('2026-11-16', 'Asia/Tbilisi', {
+            time: '13:30',
+            endTime: '14:15',
+        })
+        expect(times.startsAt?.toISOString()).toBe('2026-11-16T09:30:00.000Z')
+        expect(times.endsAt?.toISOString()).toBe('2026-11-16T10:15:00.000Z')
+        expect(
+            interviewTimes('2026-11-16', 'UTC', {
+                time: '23:30',
+                endTime: '00:15',
+            }).endsAt?.toISOString(),
+        ).toBe('2026-11-17T00:15:00.000Z')
+        expect(interviewTimes('2026-11-16', 'UTC', {})).toEqual({
+            startsAt: null,
+            endsAt: null,
+        })
     })
 })

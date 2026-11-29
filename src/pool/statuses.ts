@@ -45,22 +45,6 @@ export const fits = [
 ] as const
 export type Fit = (typeof fits)[number]
 
-/** The statuses of the owner's queue sheet; anything else is kept in the notes and becomes `new`. */
-export const queueStatuses: Record<string, Status> = {
-    'не начато': 'new',
-    откликнуться: 'to_apply',
-    отправлено: 'applied',
-    'отклик отправлен': 'applied',
-    hr: 'hr',
-    тех: 'tech',
-    'тех. интервью': 'tech',
-    финал: 'final',
-    оффер: 'offer',
-    отказ: 'rejected',
-    тишина: 'ghosted',
-    пропущено: 'skipped',
-}
-
 /** The live part of the funnel, in order; the other statuses end an application. */
 const funnelOrder: readonly Status[] = [
     'new',

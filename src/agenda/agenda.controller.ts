@@ -1,5 +1,18 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common'
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    HttpCode,
+    HttpStatus,
+    Param,
+    ParseUUIDPipe,
+    Patch,
+    Post,
+    Put,
+    Query,
+} from '@nestjs/common'
+import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
 import type { AccessClaims } from '@nick-lukashik/auth'
 import { Caller } from '@nick-lukashik/auth/nest'
 import { TailorAccess } from '../access/access.guard.js'
@@ -16,14 +29,15 @@ import {
     type FunnelQuery,
     followUpSchema,
     funnelQuerySchema,
+    funnelRecordListSchema,
+    funnelRecordSchema,
     funnelSchema,
     type InterviewListQuery,
     interviewListQuerySchema,
     interviewListSchema,
-    type SheetsImport,
+    type PutFunnelRecord,
+    putFunnelRecordSchema,
     settingsSchema,
-    sheetsImportResultSchema,
-    sheetsImportSchema,
     type TaskListQuery,
     type TodayQuery,
     taskListQuerySchema,
@@ -79,7 +93,7 @@ export class AgendaController {
     @ApiOperation({
         summary: 'The weekly funnel: applications, HR screens, tech interviews, tech passed, offers, with conversions',
         description:
-            'Monday to Sunday in the person’s zone. A week takes the figure recorded by hand (sheet import) where the cell was filled, else what Tailor counted from status changes and interviews.',
+            'Monday to Sunday in the person’s zone. A week takes the figure recorded by hand (`PUT /funnel/records`) where one was recorded, else what Tailor counted from status changes and interviews.',
     })
     @ApiOkResponse({
         standardSchema: funnelSchema,
@@ -93,6 +107,51 @@ export class AgendaController {
         query: FunnelQuery,
     ) {
         return this.agenda.funnel(caller.userId, query)
+    }
+
+    @Get('funnel/records')
+    @ApiOperation({
+        summary: 'The funnel figures the person recorded by hand, by their first day',
+    })
+    @ApiOkResponse({
+        standardSchema: funnelRecordListSchema,
+    })
+    @ApiErrors(401, 403)
+    records(@Caller() caller: AccessClaims) {
+        return this.agenda.records(caller.userId)
+    }
+
+    @Put('funnel/records')
+    @ApiOperation({
+        summary: 'Records funnel figures by hand for a week or a longer period',
+        description:
+            'One record per range (`from`, `to`): a second put of the same range replaces it. A week of the funnel takes a recorded figure over the counted one; a record longer than a week is shown apart.',
+    })
+    @ApiOkResponse({
+        standardSchema: funnelRecordSchema,
+    })
+    @ApiErrors(400, 401, 403)
+    putRecord(
+        @Caller() caller: AccessClaims,
+        @Body({
+            schema: putFunnelRecordSchema,
+        })
+        body: PutFunnelRecord,
+    ) {
+        return this.agenda.putRecord(caller.userId, body)
+    }
+
+    @Delete('funnel/records/:id')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    @ApiOperation({
+        summary: 'Removes a funnel record: its weeks show what Tailor counted again',
+    })
+    @ApiNoContentResponse({
+        description: 'Removed',
+    })
+    @ApiErrors(401, 403, 404)
+    async deleteRecord(@Caller() caller: AccessClaims, @Param('id', uuid('Funnel record')) id: string) {
+        await this.agenda.deleteRecord(caller.userId, id)
     }
 
     @Get('settings')
@@ -129,7 +188,7 @@ export class AgendaController {
     @ApiOperation({
         summary: 'Adds an interview to an application',
         description:
-            'The application moves on to the interview’s stage (or to `rejected` / `ghosted` with that result) if it is behind: a status change with `cause: interview`.',
+            'The application moves on to the interview’s stage (or to `rejected` / `ghosted` with that result) if it is behind: a status change with `cause: interview`. 409 with `interviewId` when the person has one with this `externalRef`.',
     })
     @ApiCreatedResponse({
         standardSchema: interviewSchema,
@@ -225,6 +284,7 @@ export class AgendaController {
     @Post('tasks')
     @ApiOperation({
         summary: 'Adds a task: of an application, or on its own with the company',
+        description: '409 with `taskId` when the person has one with this `externalRef`.',
     })
     @ApiCreatedResponse({
         standardSchema: taskSchema,
@@ -257,26 +317,5 @@ export class AgendaController {
         body: UpdateTask,
     ) {
         return this.agenda.updateTask(caller.userId, id, body)
-    }
-
-    @Post('imports/sheets')
-    @HttpCode(HttpStatus.OK)
-    @ApiOperation({
-        summary: 'The owner’s sheets «Воронка», «Собеседования», «Почта: тесты и интервью» into the tracker',
-        description:
-            'Funnel rows become records by their period (a second import replaces their figures); interviews and tasks are found again by day, company and stage or ask, and kept as they are. An interview of a company with no application in the pool makes one with no vacancy.',
-    })
-    @ApiOkResponse({
-        standardSchema: sheetsImportResultSchema,
-    })
-    @ApiErrors(400, 401, 403, 413)
-    importSheets(
-        @Caller() caller: AccessClaims,
-        @Body({
-            schema: sheetsImportSchema,
-        })
-        body: SheetsImport,
-    ) {
-        return this.agenda.importSheets(caller.userId, body)
     }
 }

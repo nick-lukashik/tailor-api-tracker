@@ -77,8 +77,8 @@ export const matchReadyV1 = defineEvent(
 
 /**
  * Public contract: a person has a new application with a vacancy of the base
- * (made by the person, by an import, or an imported link that became a
- * vacancy). tailor-api-generator may match it.
+ * (added with it, or a link of it that became the vacancy). tailor-api-generator
+ * may match it.
  */
 export const applicationCreatedV1 = defineEvent(
     'tracker.application.created.v1',
@@ -90,7 +90,7 @@ export const applicationCreatedV1 = defineEvent(
         status: z.enum(statuses),
         group: z.enum(groups).nullable(),
         priority: z.number().int().nullable(),
-        /** `person`: added on the screen; `import`: from an import. */
+        /** Always `person` now; `import` stays in the contract for consumers of older events. */
         origin: z.enum([
             'person',
             'import',
@@ -108,7 +108,7 @@ export const applicationStatusChangedV1 = defineEvent(
     z.object({
         applicationId: z.uuid(),
         userId: z.uuid(),
-        /** Null while an imported link is not a vacancy yet. */
+        /** Null while the application has no vacancy yet. */
         vacancyId: z.uuid().nullable(),
         from: z.enum(statuses),
         to: z.enum(statuses),

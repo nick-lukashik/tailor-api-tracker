@@ -4,7 +4,7 @@ import { AgendaController } from './agenda.controller.js'
 import { AgendaRepository } from './agenda.repository.js'
 import { AgendaService } from './agenda.service.js'
 
-/** Interviews, tasks, follow-ups, the funnel, the day and the sheets' import, over the pool. */
+/** Interviews, tasks, follow-ups, the funnel, the day, over the pool. */
 @Module({
     imports: [
         PoolModule,

@@ -28,6 +28,8 @@ const time = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/, {
     error: 'HH:MM',
 })
 const text = (max: number) => z.string().max(max)
+/** The person's own key of a record (a row of their list): a second one with it is a 409 with the first one's id. */
+const externalRef = z.string().trim().min(1).max(300)
 
 const interviewFields = {
     /** The day; with `time` the start in `timeZone`. */
@@ -43,9 +45,14 @@ const interviewFields = {
     next: text(20_000).optional(),
 }
 
-export const createInterviewSchema = z.strictObject(interviewFields).meta({
-    id: 'CreateInterview',
-})
+export const createInterviewSchema = z
+    .strictObject({
+        ...interviewFields,
+        externalRef: externalRef.optional(),
+    })
+    .meta({
+        id: 'CreateInterview',
+    })
 export type CreateInterview = z.output<typeof createInterviewSchema>
 
 export const updateInterviewSchema = z
@@ -116,6 +123,7 @@ export const createTaskSchema = z
         receivedOn: day.nullable().default(null),
         dueOn: day.nullable().default(null),
         link: link.nullable().default(null),
+        externalRef: externalRef.optional(),
     })
     .refine(value => value.applicationId !== null || value.company !== null, {
         error: 'Name the application or the company',
@@ -286,7 +294,7 @@ export const funnelSchema = z
                 end: day,
                 /** What Tailor counted from statuses and interviews. */
                 counted: figures,
-                /** What the person recorded by hand for the week (an import); null cells were empty. */
+                /** What the person recorded by hand for the week (`PUT /funnel/records`); null where not recorded. */
                 recorded: maybeFigures.nullable(),
                 recordLabels: z.array(z.string()),
                 /** Recorded where recorded, else counted. */
@@ -374,128 +382,64 @@ export const todaySchema = z
         id: 'Today',
     })
 
-const cell = z.union([
-    z.string(),
-    z.number(),
-    z.null(),
-])
-const count = z
-    .union([
-        z.int().min(0),
-        z.null(),
-        z.literal(''),
-    ])
-    .optional()
+const recorded = z.int().min(0).max(100_000).nullable().default(null)
 
-export const sheetsImportSchema = z
+export const putFunnelRecordSchema = z
     .strictObject({
-        source: z.string().trim().min(1).max(200).default('sheets'),
-        /** The zone of the sheets' days and times; also the person's zone if they have none. */
-        timeZone: timeZone.optional(),
-        /** The year of the funnel's first day labels (`12–15.11`); by default this year. */
-        year: z.int().min(2000).max(2100).optional(),
-        /** Sheet «Воронка»: the goals (rows 1–3) and the weekly figures. */
-        funnel: z
-            .strictObject({
-                goals: z
-                    .strictObject({
-                        appliedToHr: share.optional(),
-                        hrToTech: share.optional(),
-                        techPassed: share.optional(),
-                    })
-                    .optional(),
-                rows: z
-                    .array(
-                        z.looseObject({
-                            row: z.int().optional(),
-                            week: z.string().trim().min(1).max(100),
-                            applied: count,
-                            hr: count,
-                            tech: count,
-                            passed: count,
-                            offers: count,
-                        }),
-                    )
-                    .max(200)
-                    .default([]),
-            })
-            .optional(),
-        /** Sheet «Собеседования». */
-        interviews: z
-            .array(
-                z.looseObject({
-                    row: z.int().optional(),
-                    date: day,
-                    time: time.nullable().optional(),
-                    endTime: time.nullable().optional(),
-                    company: z.string().trim().min(1).max(300),
-                    stage: z.string().max(100),
-                    result: z.string().max(100).nullable().optional(),
-                    issues: z.string().max(20_000).nullable().optional(),
-                    reason: z.string().max(20_000).nullable().optional(),
-                    next: z.string().max(20_000).nullable().optional(),
-                }),
-            )
-            .max(1_000)
-            .default([]),
-        /** Sheet «Почта: тесты и интервью». */
-        tasks: z
-            .array(
-                z.looseObject({
-                    row: z.int().optional(),
-                    date: day.nullable().optional(),
-                    company: z.string().trim().min(1).max(300),
-                    ask: z.string().trim().min(1).max(2_000),
-                    type: z.string().max(100).nullable().optional(),
-                    todo: z.string().max(20_000).nullable().optional(),
-                    status: z.string().max(100).nullable().optional(),
-                    link: cell.optional(),
-                }),
-            )
-            .max(1_000)
-            .default([]),
+        /** What the person calls the period (`12–15.11`, `Sep–Nov (estimate)`). */
+        label: z.string().trim().min(1).max(100),
+        /** The first and the last day; one record per range, a second put replaces it. */
+        from: day,
+        to: day,
+        /** A rough figure for months: shown apart, not in the weeks or the total. */
+        estimate: z.boolean().default(false),
+        /** Each figure null where the person did not count it. */
+        applied: recorded,
+        hr: recorded,
+        tech: recorded,
+        passed: recorded,
+        offers: recorded,
+        /** Where the figures come from (`person`, a sheet's name). */
+        source: z.string().trim().min(1).max(200).default('person'),
+    })
+    .refine(value => value.from <= value.to, {
+        error: '`from` after `to`',
+        path: [
+            'to',
+        ],
     })
     .meta({
-        id: 'SheetsImport',
+        id: 'PutFunnelRecord',
     })
-export type SheetsImport = z.output<typeof sheetsImportSchema>
+export type PutFunnelRecord = z.output<typeof putFunnelRecordSchema>
 
-export const sheetOutcomes = [
-    /** A new record, interview or task. */
-    'created',
-    /** A funnel record imported before: its figures replaced by the sheet's. */
-    'updated',
-    /** An interview or task imported before: kept as it is (the person may have changed it since). */
-    'kept',
-    /** The sum row of the funnel: not stored. */
-    'total',
-    /** A row it cannot read: named in `problems`. */
-    'refused',
-] as const
-
-export const sheetsImportResultSchema = z
+export const funnelRecordSchema = z
     .object({
-        funnel: keyed(sheetOutcomes, z.int()),
-        interviews: keyed(sheetOutcomes, z.int()),
-        tasks: keyed(sheetOutcomes, z.int()),
-        /** Interviews of a company the pool has no applied application at: a new application with no vacancy. */
-        applicationsCreated: z.int(),
-        /** Tasks linked to an application (else of no application, with the company). */
-        tasksLinked: z.int(),
-        /** Applications whose status an imported interview moved on. */
-        statusesMoved: z.int(),
-        problems: z.array(
-            z.object({
-                sheet: z.enum([
-                    'funnel',
-                    'interviews',
-                    'tasks',
-                ]),
-                row: z.int().nullable(),
-                problem: z.string(),
-            }),
-        ),
+        id: z.uuid(),
+        label: z.string(),
+        from: day,
+        to: day,
+        estimate: z.boolean(),
+        ...(Object.fromEntries(
+            metrics.map(metric => [
+                metric,
+                z.int().nullable(),
+            ]),
+        ) as Record<(typeof metrics)[number], z.ZodNullable<z.ZodInt>>),
+        source: z.string(),
+        createdAt: z.iso.datetime(),
+        updatedAt: z.iso.datetime(),
     })
     .meta({
-        id: 'SheetsImportResult',
+        id: 'FunnelRecord',
+    })
+export type FunnelRecordView = z.output<typeof funnelRecordSchema>
+
+export const funnelRecordListSchema = z
+    .object({
+        /** By their first day. */
+        items: z.array(funnelRecordSchema),
+    })
+    .meta({
+        id: 'FunnelRecordList',
     })

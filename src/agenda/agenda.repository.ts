@@ -1,5 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common'
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notExists, or, type SQL, sql } from 'drizzle-orm'
+import {
+    and,
+    asc,
+    eq,
+    getTableColumns,
+    gte,
+    inArray,
+    isNotNull,
+    isNull,
+    lte,
+    ne,
+    notExists,
+    or,
+    type SQL,
+    sql,
+} from 'drizzle-orm'
 import { DB } from '../common/database/database.js'
 import { uuidv7 } from '../common/ids.js'
 import {
@@ -260,11 +275,12 @@ export class AgendaRepository {
             .orderBy(asc(funnelRecords.fromDay))
     }
 
-    /** One record per person and range: the same row imported again replaces its figures. */
+    /** One record per person and range: a second put of the same range replaces it. */
     async putRecord(
-        tx: Tx,
+        tx: Executor,
         values: Omit<FunnelRecordRow, 'id' | 'createdAt' | 'updatedAt'>,
     ): Promise<{
+        row: FunnelRecordRow
         created: boolean
     }> {
         const [row] = await tx
@@ -285,11 +301,25 @@ export class AgendaRepository {
                 },
             })
             .returning({
+                ...getTableColumns(funnelRecords),
                 created: sql<boolean>`(xmax = 0)`,
             })
+        if (!row) throw new Error('funnel record was not saved')
+        const { created, ...record } = row
         return {
-            created: Boolean(row?.created),
+            row: record,
+            created: Boolean(created),
         }
+    }
+
+    async deleteRecord(userId: string, id: string): Promise<boolean> {
+        const rows = await this.db
+            .delete(funnelRecords)
+            .where(and(eq(funnelRecords.userId, userId), eq(funnelRecords.id, id)))
+            .returning({
+                id: funnelRecords.id,
+            })
+        return rows.length > 0
     }
 
     /** Applications to apply to: new or to apply, with an open vacancy, not the same as another. */
@@ -349,18 +379,5 @@ export class AgendaRepository {
                 ),
             )
             .orderBy(sql`${activity} asc`, asc(applications.id))
-    }
-
-    /** Every application of the person with its company, for matching a sheet's company. */
-    async withCompanies(tx: Tx, userId: string) {
-        return tx
-            .select({
-                application: applications,
-                company: vacancySnapshots.company,
-            })
-            .from(applications)
-            .leftJoin(vacancySnapshots, eq(vacancySnapshots.vacancyId, applications.vacancyId))
-            .where(and(eq(applications.userId, userId), isNull(applications.sameAs)))
-            .orderBy(desc(applications.statusChangedAt))
     }
 }
